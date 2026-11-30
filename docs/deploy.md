@@ -71,6 +71,22 @@ open `http://<host-ip>:5030/_/` only from your LAN or VPN. If the proxy sets
 `X-Forwarded-For`, tell PocketBase to trust it (dashboard → Settings →
 Application → "User IP proxy headers") so rate limits see real client addresses.
 
+## Security notes
+
+- **Do not trust `X-Forwarded-For` beyond the proxy.** PocketBase's request
+  rate limits key on the client address it sees. If clients can reach the
+  published container port directly (bypassing the reverse proxy), they can
+  spoof that header or share one apparent address, skewing the limits — so
+  keep the published port on loopback or a trusted LAN only, and let the
+  proxy be the only path in.
+- **Deploy the released image, not a local build.** Run `docker compose pull`
+  and use the registry image; local builds get dev/unknown OCI version and
+  revision labels, and the release pipeline is the attested artifact source.
+- **CSV is a formula-injection hazard if ever added.** Any future CSV export
+  must prefix cells that start with `=`, `+`, `-` or `@` with `'` (formula
+  injection guard). The current exports (SVG, PNG, Markdown, JSON) are not
+  affected.
+
 ## Mail (password reset)
 
 Password-reset mail needs SMTP, set in the dashboard (Settings → Mail
