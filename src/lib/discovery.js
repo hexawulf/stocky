@@ -7,7 +7,6 @@ import { formatDay, parsePbDate } from './movements.js'
 import { todayLocal } from './dates.js'
 
 export const SCHEMAS = ['stocky.discovery/1', 'stocky.discovery/2']
-export const SCHEMA = 'stocky.discovery/1'
 export const MAX_SNAPSHOT_BYTES = 256 * 1024
 
 // Browser-side checks before upload (spec §13.3.1 step 2, §13.3.2):
@@ -40,7 +39,7 @@ export function checkSnapshotText(text) {
 }
 
 // the preview's groups, in the order of spec §13.3.1 step 4
-export const GROUPS = [
+const GROUPS = [
   { value: 'unchanged', label: 'Unchanged', hint: 'Seen again; only "last seen" is updated' },
   { value: 'adopt', label: 'Serial added', hint: 'Recorded by hand before; no movement' },
   {

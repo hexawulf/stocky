@@ -61,7 +61,7 @@ const screenshots = [
 
 const composeSnippet = `services:
   stocky:
-    image: 0xwulf/stocky:1.2.0
+    image: 0xwulf/stocky:1.3.0
     container_name: stocky
     restart: unless-stopped
     ports:
@@ -72,7 +72,7 @@ const composeSnippet = `services:
 
 const dockerRunSnippet = `mkdir -p pb_data && sudo chown 1000:1000 pb_data
 docker run -d --name stocky --restart unless-stopped \\
-  -p 127.0.0.1:5030:8080 -v "$PWD/pb_data:/pb/pb_data" 0xwulf/stocky:1.2.0
+  -p 127.0.0.1:5030:8080 -v "$PWD/pb_data:/pb/pb_data" 0xwulf/stocky:1.3.0
 docker exec -it stocky /pb/pocketbase superuser upsert you@example.com 'a-long-password'`
 
 const activeTab = ref('compose')

@@ -946,6 +946,29 @@ function becameRetired(record) {
   return record.getBool('retired') && !record.original().getBool('retired')
 }
 
+// In-memory ingest rate limiter (security audit API-001): 60 requests per
+// hour per token record id. PocketBase's request limits cannot express
+// per-token counters, and the previous check counted *retained* snapshot
+// rows, which per-host retention keeps far below the threshold, so the limit
+// was unreachable. The map is bounded by the token count and resets on
+// server restart. JSVM route callbacks do not share top-level scope, so
+// handlers require() this module; PocketBase caches the module per goja
+// VM, so each VM in the pool keeps its own map — the effective ceiling is
+// (VM pool size) × 60 per hour for a holder of a valid token, not 60.
+const INGEST_RATE_MAX = 60
+const INGEST_RATE_WINDOW_MS = 3600 * 1000
+const ingestBuckets = new Map() // token record id -> { count, resetAt }
+function ingestRateAllow(id) {
+  const now = Date.now()
+  let bucket = ingestBuckets.get(id)
+  if (!bucket || now >= bucket.resetAt) {
+    bucket = { count: 0, resetAt: now + INGEST_RATE_WINDOW_MS }
+    ingestBuckets.set(id, bucket)
+  }
+  bucket.count++
+  return bucket.count <= INGEST_RATE_MAX
+}
+
 module.exports = {
   findOwned,
   TYPES,
@@ -975,4 +998,5 @@ module.exports = {
   becameRetired,
   checkSeedPreset,
   findOwned,
+  ingestRateAllow,
 }

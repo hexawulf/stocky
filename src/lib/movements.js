@@ -15,7 +15,6 @@ export const MOVEMENT_TYPES = [
   { value: 'uninstall', label: 'Uninstall' },
   { value: 'found_installed', label: 'Found installed' },
 ]
-export const TYPE_LABEL = Object.fromEntries(MOVEMENT_TYPES.map((t) => [t.value, t.label]))
 
 export const REASONS = [
   { value: 'used', label: 'Used' },

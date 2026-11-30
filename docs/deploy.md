@@ -71,6 +71,22 @@ open `http://<host-ip>:5030/_/` only from your LAN or VPN. If the proxy sets
 `X-Forwarded-For`, tell PocketBase to trust it (dashboard → Settings →
 Application → "User IP proxy headers") so rate limits see real client addresses.
 
+## Security notes
+
+- **Do not trust `X-Forwarded-For` beyond the proxy.** PocketBase's request
+  rate limits key on the client address it sees. If clients can reach the
+  published container port directly (bypassing the reverse proxy), they can
+  spoof that header or share one apparent address, skewing the limits — so
+  keep the published port on loopback or a trusted LAN only, and let the
+  proxy be the only path in.
+- **Deploy the released image, not a local build.** Run `docker compose pull`
+  and use the registry image; local builds get dev/unknown OCI version and
+  revision labels, and the release pipeline is the attested artifact source.
+- **CSV is a formula-injection hazard if ever added.** Any future CSV export
+  must prefix cells that start with `=`, `+`, `-` or `@` with `'` (formula
+  injection guard). The current exports (SVG, PNG, Markdown, JSON) are not
+  affected.
+
 ## Mail (password reset)
 
 Password-reset mail needs SMTP, set in the dashboard (Settings → Mail
@@ -86,6 +102,15 @@ the dashboard. Never put SMTP credentials in a file in this repo.
 - A new image applies its **migrations on start**. Take a backup before a
   release that changes the schema, or pin a version tag and update
   deliberately. Watchtower and similar updaters work, with that caveat.
+- **Upgrading to 1.3.0 resets the rate-limit settings.** Migration
+  `1791072012_rate_limits.js` enables PocketBase's rate limits and installs
+  Stocky's standard rules (10/min for `*:auth`, 5/min for
+  `*:requestPasswordReset`, plus the PocketBase defaults), replacing any
+  rules you configured yourself. If you customized rate limits, note them
+  before upgrading and re-apply them afterwards; the migration runs on
+  container start. Also note the auth limits key on the address PocketBase
+  sees — behind a reverse proxy without trusted `X-Forwarded-For` (see
+  above), all clients share one 10/min sign-in bucket.
 - Your own seed presets go in `pb_data/stocky-presets.json`
   ([presets.md](presets.md)).
 

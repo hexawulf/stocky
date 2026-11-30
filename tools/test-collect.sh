@@ -424,6 +424,8 @@ rc=0; "$COLLECT" --token secret >/dev/null 2>&1 || rc=$?
 check 'raw --token on CLI argv refused (exit 2)' 2 "$rc"
 check '--print-systemd outputs timer unit' 1 "$("$COLLECT" --print-systemd | grep -c 'OnCalendar=daily')"
 check '--print-cron outputs cron snippet' 1 "$("$COLLECT" --print-cron | grep -c '@reboot')"
+check '--print-cron never silences output' 0 "$("$COLLECT" --print-cron | grep -c '/dev/null')"
+check '--print-cron logs to ~/logs' 2 "$("$COLLECT" --print-cron | grep -c 'stocky-collect-cron.log')"
 
 echo '# Raspberry Pi 5 with NVMe (v2 schema)'
 make_pi "$work/pi5" 0
@@ -533,11 +535,24 @@ echo '# -o FILE, --dry-run, and stocky-fleet-pull.sh --dry-run'
 export FAKE="$work/pi5"
 STOCKY_COLLECT_ROOT="$FAKE/root" "$COLLECT" -o "$work/out.json" >"$work/o.stdout" 2>/dev/null
 check '-o writes the file, nothing on stdout' '0 true' "$(wc -c <"$work/o.stdout" | tr -d ' ') $(q "$work/out.json" 'j.items.length > 0')"
+( umask 022; STOCKY_COLLECT_ROOT="$FAKE/root" "$COLLECT" -o "$work/umask22.json" >/dev/null 2>&1 )
+check '-o output mode honors umask 022 (644)' 644 "$(stat -c %a "$work/umask22.json")"
+( umask 077; STOCKY_COLLECT_ROOT="$FAKE/root" "$COLLECT" -o "$work/umask77.json" >/dev/null 2>&1 )
+check '-o output mode honors umask 077 (600)' 600 "$(stat -c %a "$work/umask77.json")"
 STOCKY_COLLECT_ROOT="$FAKE/root" "$COLLECT" --dry-run -o "$work/dry.json" >"$work/dry.out" 2>&1
 check '--dry-run collects nothing' 'false 1' "$([ -e "$work/dry.json" ] && echo true || echo false) $(grep -c 'dry run' "$work/dry.out")"
 printf 'pi-a\nnas-a --no-sudo\n' >"$work/hosts.conf"
 "$PULL" -c "$work/hosts.conf" --push https://stocky.example.com --dry-run >"$work/pull-dry.out"
 check 'stocky-fleet-pull.sh --dry-run lists targets' 2 "$(grep -c 'would collect via SSH' "$work/pull-dry.out")"
+printf 'zk@nas.lan:2222\nfe80::2\n' >"$work/hosts.conf"
+"$PULL" -c "$work/hosts.conf" --push https://stocky.example.com --dry-run >"$work/pull-dry.out" 2>&1
+check 'fleet-pull accepts user@host:port and bare IPv6 targets' 2 "$(grep -c 'would collect via SSH' "$work/pull-dry.out")"
+for bad_target in '-oProxyCommand=evil host' 'host;touch /tmp/pwned' 'host$(id)' 'host|id' 'ho`id`st'; do
+  printf '%s\n' "$bad_target" >"$work/hosts.conf"
+  rc=0; "$PULL" -c "$work/hosts.conf" --push https://stocky.example.com --dry-run >"$work/pull-bad.out" 2>&1 || rc=$?
+  check "fleet-pull rejects unsafe SSH target: $bad_target" 2 "$rc"
+  check "fleet-pull names the rejected target: $bad_target" 1 "$(grep -c 'rejected unsafe SSH target' "$work/pull-bad.out")"
+done
 
 echo '# schema (docs/discovery-schema.json)'
 if node "$ROOT/scripts/validate-schema.mjs" "$work/pi5.json" "$work/x86.json" "$work/kvm.json" "$work/synology.json" "$work/wsl2.json" "$work/nvidia.json" "$work/smartwarn.json" "$work/hostile.json" "$work/out.json" >"$work/schema.out"; then

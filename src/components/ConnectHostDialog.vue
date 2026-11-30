@@ -293,6 +293,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
               <strong>{{ t.label }}</strong>
               <span class="meta">
                 · <code>{{ t.tokenPrefix }}…</code> · {{ t.scope }}
+                <template v-if="t.expiresAt">
+                  · expires {{ t.expiresAt.slice(0, 10) }}
+                </template>
                 <template v-if="t.lastUsedAt">
                   · last used {{ t.lastUsedAt.slice(0, 16).replace('T', ' ') }}
                 </template>

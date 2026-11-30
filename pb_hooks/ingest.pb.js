@@ -4,6 +4,8 @@
 // - POST /api/stocky/ingest (Bearer stky_<token>, rate-limited, body cap 512 KB)
 // - POST /api/stocky/drift/{id}/apply (user auth, transactional apply into ledger)
 // - POST /api/stocky/drift/{id}/dismiss (user auth, dismiss pending drift)
+// The per-token request limiter lives in lib/stocky.js (ingestRateAllow):
+// JSVM route callbacks do not share this file's top-level scope.
 
 routerAdd('POST', '/api/stocky/ingest', (e) => {
   const s = require(`${__hooks}/lib/stocky.js`)
@@ -37,6 +39,29 @@ routerAdd('POST', '/api/stocky/ingest', (e) => {
         data: { code: 'invalid_token' },
       })
     }
+    const expiresAt = tok.getString('expiresAt')
+    if (expiresAt && Date.parse(expiresAt) < Date.now()) {
+      return e.json(401, {
+        status: 401,
+        message: 'Ingest token has expired; create a new one',
+        data: { code: 'expired_token' },
+      })
+    }
+    // security audit trail (API-003): log the use by display prefix only
+    console.log(
+      JSON.stringify({
+        event: 'stocky.ingest',
+        user: tok.getString('user'),
+        tokenPrefix: tok.getString('tokenPrefix'),
+      }),
+    )
+    if (!s.ingestRateAllow(tok.id)) {
+      return e.json(429, {
+        status: 429,
+        message: 'Ingest rate limit exceeded (60 requests/hour per token)',
+        data: { code: 'rate_limited' },
+      })
+    }
 
     const uid = tok.getString('user')
     const info = e.requestInfo()
@@ -57,32 +82,21 @@ routerAdd('POST', '/api/stocky/ingest', (e) => {
     }
     const snapshot = d.validateSnapshot(rawBody, { maxChars: 512 * 1024 })
 
-    // Rate limit check: max 60 snapshots per hour for this user/host
-    const oneHourAgo = new Date(Date.now() - 3600 * 1000)
-      .toISOString()
-      .replace('T', ' ')
-      .slice(0, 19)
-    const recentSnaps = e.app.findRecordsByFilter(
-      'pending_snapshots',
-      'user = {:uid} && created >= {:since}',
-      '',
-      65,
-      0,
-      { uid: uid, since: oneHourAgo },
-    )
-    if (recentSnaps.length >= 60) {
-      return e.json(429, {
-        status: 429,
-        message: 'Ingest rate limit exceeded (60 snapshots/hour)',
-        data: { code: 'rate_limited' },
-      })
-    }
-
     let outcome = null
     e.app.runInTransaction((txApp) => {
-      // 1. Resolve target host
+      // 1. Resolve target host. Site-scoped tokens only ever update hosts
+      // inside their site: a snapshot that matches a host elsewhere fails
+      // closed with a generic message (no label, no cross-site probing,
+      // audit A5-6), and one that matches nothing anywhere auto-registers
+      // inside the token site. The unique (user, label) index makes anything
+      // else impossible, so we never touch the other site's host.
       let hostRecord = null
       const pinnedHostId = tok.getString('host')
+      const tokScope = tok.getString('scope')
+      const tokSiteId = tok.getString('defaultSite')
+      if (tokScope === 'site' && !tokSiteId) {
+        s.fail('invalid_token', 'Site-scoped token has no site; revoke and recreate it')
+      }
       if (pinnedHostId) {
         hostRecord = s.findOwned(txApp, 'hosts', pinnedHostId, uid, 'Host')
       } else {
@@ -158,6 +172,12 @@ routerAdd('POST', '/api/stocky/ingest', (e) => {
           txApp.save(hostRecord)
           s.markReferenced(txApp, txApp.findRecordById('locations', siteId))
         }
+      }
+
+      // Scope enforcement (audit A5-6 / API-002): a resolved host outside the
+      // token site fails closed; the generic message never names the host.
+      if (tokScope === 'site' && hostRecord && hostRecord.getString('site') !== tokSiteId) {
+        s.fail('site_mismatch', 'The snapshot does not match a host in this token site')
       }
 
       if (hostRecord.getBool('retired')) {

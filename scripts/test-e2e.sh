@@ -3,6 +3,9 @@
 # Description: Build Stocky (npm run build), start a throwaway PocketBase instance
 #              serving dist/ + pb_migrations/ + pb_hooks/, seed a test account,
 #              and run Playwright E2E smoke tests (e2e/smoke.spec.mjs).
+#              Also starts scripts/csp-proxy.mjs on a second loopback port so
+#              e2e/csp-a11y.spec.mjs can run the app under the PRODUCTION CSP
+#              (STOCKY_CSP_URL) and collect violation reports (CSP_REPORTS_FILE).
 #              If STOCKY_BASE_URL is already set, runs Playwright directly against it.
 # Usage:       scripts/test-e2e.sh [--screenshots]
 # Modified:    2026-11-22
@@ -37,8 +40,10 @@ echo "== building frontend dist/ ==" >>"$LOG"
 
 work=$(mktemp -d)
 pid=''
+csp_pid=''
 cleanup() {
   [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
+  [ -n "$csp_pid" ] && kill "$csp_pid" 2>/dev/null || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -64,5 +69,21 @@ for _ in $(seq 1 50); do
 done
 
 export STOCKY_BASE_URL="http://127.0.0.1:$PORT"
+
+# CSP proxy: injects the production CSP into HTML responses and collects
+# violation reports, so the e2e suite validates the app against the policy
+# the live deployment actually enforces (e2e/csp-a11y.spec.mjs uses it via
+# STOCKY_CSP_URL; the old smoke spec keeps using STOCKY_BASE_URL directly).
+CSP_PORT=${STOCKY_CSP_PORT:-8096}
+CSP_REPORTS_FILE="$work/csp-reports.jsonl"
+export CSP_REPORTS_FILE
+node "$ROOT/scripts/csp-proxy.mjs" "$CSP_PORT" "$STOCKY_BASE_URL" "$CSP_REPORTS_FILE" >>"$LOG" 2>&1 &
+csp_pid=$!
+for _ in $(seq 1 50); do
+  curl -sf "http://127.0.0.1:$CSP_PORT/api/health" >/dev/null && break
+  sleep 0.2
+done
+export STOCKY_CSP_URL="http://127.0.0.1:$CSP_PORT"
+
 cd "$ROOT"
 npx playwright test "$@"

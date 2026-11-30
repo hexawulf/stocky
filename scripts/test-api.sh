@@ -22,7 +22,7 @@ CACHE="$HOME/.cache/stocky"
 LOG_DIR="$HOME/logs"
 LOG="$LOG_DIR/stocky-test-api_$(date +%Y%m%d_%H%M%S).log"
 
-SUITES="test-rules.sh test-routes.sh test-stores.mjs test-discovery.mjs"
+SUITES="test-rules.sh test-routes.sh test-ratelimits.sh test-stores.mjs test-discovery.mjs"
 download=0
 dry=0
 only=''

@@ -1378,6 +1378,141 @@ console.log('# automated fleet ingest, tokens, and drift inbox (Phase 2)')
 }
 
 // =====================================================================================
+console.log('# ingest rate limit (API-001): per-token request counter')
+{
+  const acct = await account(`ratelimit_${Date.now()}@test.local`, 'standard')
+  const tok = await post('/api/stocky/tokens', { label: 'RL token', scope: 'fleet' }, acct.pb)
+  const send = (body, token = tok.token) =>
+    fetch(`${BASE}/api/stocky/ingest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+    }).then((r) => r.status)
+  // invalid snapshots still count: the limiter sits in front of validation
+  let statuses = []
+  for (let i = 0; i < 62; i++) statuses.push(await send({ schema: 'nope' }))
+  eq('first 60 requests pass the limiter (400 invalid snapshot)', 400, statuses[0])
+  eq('request 60 still not rate limited', 400, statuses[59])
+  eq('request 61 is rate limited (429)', 429, statuses[60])
+  eq('request 62 still rate limited (429)', 429, statuses[61])
+}
+
+// =====================================================================================
+console.log('# site-scoped ingest tokens fail closed outside their site (API-002)')
+{
+  const acct2 = await account(`sitescope_${Date.now()}@test.local`, 'standard')
+  // auto-register a host in the account's first site via a fleet token
+  const fleetTok = await post(
+    '/api/stocky/tokens',
+    { label: 'fleet for sitescope', scope: 'fleet', autoRegisterHosts: true },
+    acct2.pb,
+  )
+  const vps = JSON.parse(readFileSync(`${REPO}/tools/fixtures/kvm-vps.json`, 'utf8'))
+  const first = await fetch(`${BASE}/api/stocky/ingest`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${fleetTok.token}` },
+    body: JSON.stringify(vps),
+  })
+  eq('fleet token auto-registers the host', 200, first.status)
+  const firstBody = await first.json()
+  const firstHostId = firstBody.hostId
+  const firstDriftCount = (await acct2.pb.collection('hosts').getOne(firstHostId)).driftCount
+  const sites = await acct2.pb.collection('locations').getFullList({
+    filter: acct2.pb.filter("kind = 'site' && retired = false"),
+  })
+  check('account has a site to host the token', sites.length > 0, sites)
+  // a second site, and a site-scoped token bound to it
+  const other = await acct2.pb.collection('locations').create({
+    user: acct2.id,
+    label: 'Other Lab',
+    kind: 'site',
+    sortOrder: 2,
+  })
+  const siteTok = await post(
+    '/api/stocky/tokens',
+    { label: 'other-site token', scope: 'site', defaultSite: other.id, autoRegisterHosts: true },
+    acct2.pb,
+  )
+  const res = await fetch(`${BASE}/api/stocky/ingest`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${siteTok.token}` },
+    body: JSON.stringify(vps),
+  })
+  const resBody = await res.json()
+  // the snapshot matches a host in another site: fail closed, generic
+  // message, the host is never named or updated (audit A5-6)
+  eq('out-of-site match rejected', 400, res.status)
+  eq('rejection code is site_mismatch', 'site_mismatch', resBody.data.code)
+  const firstHost = await acct2.pb.collection('hosts').getOne(firstHostId)
+  eq('original host driftCount untouched', firstDriftCount, firstHost.driftCount)
+  eq('rejection never names the other site host', true, !JSON.stringify(resBody).includes(firstHost.label))
+  // ...but a fresh hostname auto-registers inside the token site
+  const vps2 = JSON.parse(JSON.stringify(vps).replaceAll(vps.host.hostname, 'brand-new-host-01'))
+  vps2.host.machineIdHash = `mid-brand-new-${Date.now()}`
+  const okIngest = await fetch(`${BASE}/api/stocky/ingest`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${siteTok.token}` },
+    body: JSON.stringify(vps2),
+  })
+  eq('site token auto-registers a new host inside its site', 200, okIngest.status)
+  const okBody = await okIngest.json()
+  const newHost = await acct2.pb.collection('hosts').getOne(okBody.hostId)
+  eq('new host landed in the token site', other.id, newHost.site)
+}
+
+// =====================================================================================
+console.log('# ingest tokens expire (CRYPTO-002)')
+{
+  const acct3 = await account(`expiry_${Date.now()}@test.local`, 'standard')
+  const t = await post('/api/stocky/tokens', { label: 'with expiry', scope: 'fleet' }, acct3.pb)
+  check('token created with expiresAt', !!t.record.expiresAt, t.record)
+  eq('default expiry is ~90 days out', true, Date.parse(t.record.expiresAt) > Date.now() + 89 * 86400 * 1000)
+  const bad = await attempt(() =>
+    post('/api/stocky/tokens', { label: 'bad expiry', scope: 'fleet', expiresDays: 0 }, acct3.pb),
+  )
+  eq('expiresDays 0 rejected', 'invalid_expiry', bad.code)
+  const short = await post(
+    '/api/stocky/tokens',
+    { label: 'short expiry', scope: 'fleet', expiresDays: 1 },
+    acct3.pb,
+  )
+  check('expiresDays 1 accepted', !!short.record.expiresAt, short.record)
+  // force it into the past, then ingest: must be rejected before any work
+  await admin.collection('ingest_tokens').update(short.record.id, {
+    expiresAt: new Date(Date.now() - 1000).toISOString(),
+  })
+  const vps3 = JSON.parse(readFileSync(`${REPO}/tools/fixtures/kvm-vps.json`, 'utf8'))
+  const exp = await fetch(`${BASE}/api/stocky/ingest`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${short.token}` },
+    body: JSON.stringify(vps3),
+  })
+  const expBody = await exp.json()
+  eq('expired token rejected (401)', 401, exp.status)
+  eq('expired token error code', 'expired_token', expBody?.data?.code)
+  // an active token still works
+  const okRes = await fetch(`${BASE}/api/stocky/ingest`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t.token}` },
+    body: JSON.stringify(vps3),
+  })
+  eq('unexpired token still ingests', 200, okRes.status)
+}
+
+// =====================================================================================
+console.log('# token records cannot be deleted via the records API (API-003)')
+{
+  const acct4 = await account(`audit_${Date.now()}@test.local`, 'standard')
+  const t = await post('/api/stocky/tokens', { label: 'audit token', scope: 'fleet' }, acct4.pb)
+  const del = await attempt(() => acct4.pb.collection('ingest_tokens').delete(t.record.id))
+  eq('records API delete of a token is forbidden (403)', 403, del.status)
+  const revoke = await post(`/api/stocky/tokens/${t.record.id}/revoke`, {}, acct4.pb)
+  eq('revoke route still works', true, revoke.revoked)
+  const after = await acct4.pb.collection('ingest_tokens').getOne(t.record.id)
+  eq('revoked token record still exists (not deleted)', true, after.revoked)
+}
+
+// =====================================================================================
 console.log('# deleting the user removes units and imports too')
 await admin.collection('users').delete(A.id)
 eq(

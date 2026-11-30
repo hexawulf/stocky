@@ -18,4 +18,9 @@ services:
     volumes:
       - ./pb_data:/pb/pb_data
     mem_limit: 128m
+    # Runtime hardening: the app binds an unprivileged port and runs as the
+    # non-root uid 1000, so it needs no Linux capabilities at all.
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 100
     # Password-reset mail: set SMTP in the dashboard (Settings → Mail settings).

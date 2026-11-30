@@ -147,6 +147,13 @@ check 'A moves host to B site rejected' '404' "$(req PATCH "/api/collections/hos
 check 'A moves host to own other site' '200' "$(req PATCH "/api/collections/hosts/records/$A_PIB" "$TA" "{\"site\":\"$A_OFC\"}")"
 check 'A deletes referenced host rejected' '404' "$(req DELETE "/api/collections/hosts/records/$A_PIB" "$TA")"
 
+echo '# hosts: telemetry fields are server-managed (security audit AUTHZ-002)'
+check 'A creates host with machineIdHash rejected' '400' "$(req POST /api/collections/hosts/records "$TA" "{\"user\":\"$UA\",\"label\":\" forged\",\"site\":\"$A_OFC\",\"machineIdHash\":\"frozenmid\"}")"
+check 'A creates host with specs rejected' '400' "$(req POST /api/collections/hosts/records "$TA" "{\"user\":\"$UA\",\"label\":\" forged2\",\"site\":\"$A_OFC\",\"specs\":{\"cpu\":\"forged\"}}")"
+check 'A patches machineIdHash rejected' '404' "$(req PATCH "/api/collections/hosts/records/$A_PIB" "$TA" '{"machineIdHash":"forgedmid"}')"
+check 'A patches driftCount rejected' '404' "$(req PATCH "/api/collections/hosts/records/$A_PIB" "$TA" '{"driftCount":999}')"
+check 'A still edits a normal host field' '200' "$(req PATCH "/api/collections/hosts/records/$A_PIB" "$TA" '{"role":"build runner"}')"
+
 echo '# parts'
 R=$(req POST /api/collections/parts/records "$TA" "{\"user\":\"$UA\",\"name\":\"Pi 5\",\"category\":\"$A_CAT\",\"unit\":\"pcs\"}")
 check 'A creates part (hook sets nameKey)' '200' "$R"

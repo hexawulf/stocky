@@ -21,6 +21,18 @@ routerAdd(
       if (['single_host', 'site', 'fleet'].indexOf(scope) < 0) {
         s.fail('invalid_scope', 'Scope must be single_host, site or fleet', { field: 'scope' })
       }
+      // Token expiry (security audit CRYPTO-002): default 90 days, caller may
+      // ask for 1-365 days. Stored as an ISO string, checked by the ingest route.
+      let expiresDays = 90
+      if (body.expiresDays !== undefined && body.expiresDays !== null) {
+        expiresDays = Number(body.expiresDays)
+        if (!Number.isInteger(expiresDays) || expiresDays < 1 || expiresDays > 365) {
+          s.fail('invalid_expiry', 'Token expiry must be a whole number of days from 1 to 365', {
+            field: 'expiresDays',
+          })
+        }
+      }
+      const expiresAt = new Date(Date.now() + expiresDays * 24 * 3600 * 1000).toISOString()
       let hostId = ''
       let siteId = ''
       if (body.host) {
@@ -68,7 +80,20 @@ routerAdd(
         scope === 'single_host' ? false : body.autoRegisterHosts !== false,
       )
       record.set('revoked', false)
+      record.set('expiresAt', expiresAt)
       e.app.save(record)
+
+      // security audit trail (API-003): stdout is captured by the container
+      // runtime; never log the token itself, only its display prefix
+      console.log(
+        JSON.stringify({
+          event: 'stocky.token.created',
+          user: uid,
+          tokenPrefix: record.getString('tokenPrefix'),
+          scope: scope,
+          expiresAt: expiresAt,
+        }),
+      )
 
       return e.json(200, {
         token: plaintext,
@@ -81,6 +106,7 @@ routerAdd(
           defaultSite: record.getString('defaultSite'),
           autoRegisterHosts: record.getBool('autoRegisterHosts'),
           revoked: record.getBool('revoked'),
+          expiresAt: record.getString('expiresAt'),
           created: record.getString('created'),
         },
       })
@@ -99,6 +125,13 @@ routerAdd(
       const record = s.findOwned(e.app, 'ingest_tokens', id, e.auth.id, 'Token')
       record.set('revoked', true)
       e.app.save(record)
+      console.log(
+        JSON.stringify({
+          event: 'stocky.token.revoked',
+          user: e.auth.id,
+          tokenPrefix: record.getString('tokenPrefix'),
+        }),
+      )
       return e.json(200, { id: record.id, revoked: true })
     })
   },

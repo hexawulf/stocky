@@ -43,6 +43,12 @@ jobs:
       - name: Install
         run: npm ci --no-audit --no-fund
 
+      - name: Dependency audit
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Release workflow contract
+        run: node scripts/release-workflow.test.mjs
+
       - name: Unit and component tests
         run: npm test
 
@@ -66,3 +72,68 @@ jobs:
           path: ~/logs/stocky-test-api_*.log
           if-no-files-found: ignore
           retention-days: 7
+
+  # Build the image on every PR (main could not build one between #9 and the
+  # security audit) and run the same Trivy gate as release.yml: a fixable
+  # CRITICAL or HIGH fails the PR. Nothing is pushed.
+  trivy-scan:
+    name: Trivy image scan (amd64)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write # Trivy SARIF -> Security tab
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build amd64 for the scan
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: stocky:scan
+          build-args: |
+            VERSION=dev
+            REVISION=${{ github.sha }}
+          cache-from: type=gha
+
+      - name: Trivy report and gate
+        id: trivy
+        env:
+          TRIVY_IMAGE: aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
+        run: |
+          out="$RUNNER_TEMP/trivy"
+          mkdir -p "$out/cache"
+          trivy() {
+            docker run --rm               -v /var/run/docker.sock:/var/run/docker.sock:ro               -v "$PWD:/src" -w /src               -v "$out:/out" -v "$out/cache:/root/.cache/trivy"               "$TRIVY_IMAGE" image --quiet --scanners vuln "$@" stocky:scan
+          }
+          trivy --format sarif --output /out/trivy.sarif
+          trivy --severity CRITICAL,HIGH --ignore-unfixed --format json --output /out/fixable.json
+          crit=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL")] | length' "$out/fixable.json")
+          high=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="HIGH")] | length' "$out/fixable.json")
+          {
+            echo "### Trivy image scan (linux/amd64)"
+            echo
+            echo "Fixable after .trivyignore: **$crit CRITICAL**, **$high HIGH**."
+          } >>"$GITHUB_STEP_SUMMARY"
+          if [ "$((crit + high))" -gt 0 ]; then
+            echo "::error::$crit fixable CRITICAL / $high HIGH findings; fix them or add a reasoned, expiring .trivyignore entry"
+            exit 1
+          fi
+
+      - name: Upload Trivy results to the Security tab
+        if: always() && steps.trivy.outcome == 'success'
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/trivy/trivy.sarif
+          category: trivy-image-pr

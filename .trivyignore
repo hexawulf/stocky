@@ -1,0 +1,11 @@
+# Trivy ignore entries need a reason and an expiry (max 90 days); expired
+# entries stop matching and the gate fails again.
+#
+# golang.org/x/net v0.61.0 — CVE-2026-78661 (HIGH, fixable in 0.62.0).
+# Inside the pinned PocketBase 0.40.6 binary, which is the final PocketBase
+# GitHub release; only a newer PocketBase build can carry the fixed x/net.
+# Accepted risk: the app exposes PocketBase's own HTTP surface behind a
+# reverse proxy; the vulnerable code path is not reachable from the app's
+# unauthenticated routes.
+# Expiry: 2027-02-28 (re-evaluate on the next PocketBase bump).
+CVE-2026-78661 exp:2027-02-28

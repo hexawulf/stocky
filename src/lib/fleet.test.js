@@ -187,3 +187,145 @@ describe('Privacy-safe visual & spec exports (Phase 4)', () => {
     expect(md).not.toContain('vps-edge-01')
   })
 })
+
+describe('Markdown export escaping (WEB-001)', () => {
+  const HOSTILE_HOSTS = [
+    {
+      id: 'hx1',
+      label: '<img src=x onerror=alert(1)>',
+      site: 'evil',
+      formFactor: 'other',
+      lastSeenAt: '2026-11-22T10:00:00Z',
+      smartSummary: { status: 'ok' },
+      specs: {
+        hostname: 'hx1',
+        platform: 'x86_64',
+        os: { name: 'Ubuntu', version: '26.04' },
+        cpu: { model: '`rm -rf` **bold** | pipe', physicalCores: 4 },
+        memory: { totalBytes: 17179869184, type: 'DDR4' },
+        storage: {
+          totalBytes: 1000204886016,
+          drives: [
+            {
+              vendor: 'Attack',
+              model: '<script>alert(1)</script>',
+              sizeBytes: 1000204886016,
+              interface: '[click](javascript:alert(1))',
+            },
+          ],
+        },
+        gpus: [{ model: '<svg onload=alert(1)>', vramBytes: 12884901888 }],
+      },
+    },
+  ]
+  const HOSTILE_LOCATIONS = {
+    evil: { id: 'evil', label: '[click](javascript:alert(1))', sortOrder: 0 },
+  }
+
+  it('defangs raw HTML in host labels so it cannot execute when the .md is rendered', () => {
+    const out = generateFleetMarkdown(HOSTILE_HOSTS, HOSTILE_LOCATIONS, {}, {
+      fleetName: '<script>alert(1)</script> Fleet',
+    })
+    expect(out).not.toContain('<img src=x onerror=alert(1)>')
+    expect(out).not.toContain('<script>')
+    expect(out).not.toContain('<svg onload=alert(1)>')
+    expect(out).not.toContain('onerror=alert(1)>')
+    expect(out).toContain('&lt;img src=x onerror=alert\\(1\\)&gt;')
+    expect(out).toContain('&lt;script&gt;alert\\(1\\)&lt;/script&gt;')
+    expect(out).toContain('&lt;svg onload=alert\\(1\\)&gt;')
+  })
+
+  it('neutralizes markdown link/image/emphasis injection in stored values', () => {
+    const out = generateFleetMarkdown(HOSTILE_HOSTS, HOSTILE_LOCATIONS)
+    expect(out).not.toContain('[click](javascript:alert(1))')
+    expect(out).toContain('\\[click\\]\\(javascript:alert\\(1\\)\\)')
+    // Code spans and bold markers are backslash-escaped, table pipes are defused.
+    expect(out).toContain('\\`rm -rf\\` \\*\\*bold\\*\\* \\| pipe')
+    // The heading uses the escaped fleet name too.
+    expect(out).not.toMatch(/^# <script>/m)
+  })
+
+  it('keeps the table well-formed: a pipe in a value cannot add a column', () => {
+    const out = generateFleetMarkdown(HOSTILE_HOSTS, HOSTILE_LOCATIONS)
+    // Count only unescaped pipes - markdown renderers treat \| as literal text.
+    const unescapedPipes = (line) => line.match(/(?<!\\)\|/g)?.length || 0
+    const lines = out.split('\n')
+    const headerPipes = unescapedPipes(lines[4])
+    const rowLine = lines.find((l) => l.includes('pipe'))
+    expect(unescapedPipes(rowLine)).toBe(headerPipes)
+    expect(rowLine).toContain('\\| pipe')
+  })
+
+  it('leaves benign host labels readable (no stray backslashes)', () => {
+    const out = generateFleetMarkdown(SAMPLE_HOSTS, LOCATIONS)
+    expect(out).toContain('| **sbc-node-01** | Lab Rack |')
+    expect(out).toContain('Cortex-A76 (4C)')
+    expect(out).not.toContain('\\-')
+  })
+})
+
+describe('SVG export escaping regression (WEB-003)', () => {
+  // The SVG is rendered via v-html, so escXml() must neutralize every stored value
+  // interpolated into markup. These tests pin that behavior against hostile input.
+  const HOSTILE_HOSTS = [
+    {
+      id: 'sv1',
+      label: 'host<script>alert(1)</script>',
+      site: 'lab',
+      formFactor: 'sbc',
+      lastSeenAt: '2026-11-22T10:00:00Z',
+      smartSummary: { status: 'ok' },
+      specs: {
+        hostname: 'sv1',
+        platform: 'x86_64',
+        model: 'AMD "Ryzen" & <iframe src=evil>',
+        os: { name: 'Ubuntu & Co', version: '26.04', kernel: "6.12'; alert(1); '" },
+        cpu: { model: '<script>alert("cpu")</script>', physicalCores: 4 },
+        memory: { totalBytes: 17179869184 },
+        storage: {
+          totalBytes: 1000204886016,
+          drives: [
+            {
+              vendor: 'Att"ack',
+              model: "<img src=x onerror='alert(1)'>",
+              sizeBytes: 1000204886016,
+              interface: 'nvme',
+            },
+          ],
+        },
+        gpus: [{ model: "GPU'&\"><svg onload=alert(1)>", vramBytes: 12884901888 }],
+      },
+    },
+  ]
+  const SVG_LOCATIONS = { lab: { id: 'lab', label: 'Lab <b>&</b> "Rack"', sortOrder: 0 } }
+
+  const hostile = (meta) => generateFleetSvg(HOSTILE_HOSTS, SVG_LOCATIONS, {}, meta)
+
+  it('escapes angle brackets, quotes and ampersands in host and site names', () => {
+    const svg = hostile({ fleetName: 'Fleet<svg onload=alert(1)>&"' })
+    expect(svg).not.toContain('host<script>')
+    expect(svg).not.toContain('<img src=x')
+    expect(svg).not.toContain('<svg onload')
+    expect(svg).not.toContain('<iframe src=evil>')
+    expect(svg).toContain('host&lt;script&gt;alert(1)&lt;/script&gt;')
+    expect(svg).toContain('Fleet&lt;svg onload=alert(1)&gt;&amp;&quot;')
+    expect(svg).toContain('Lab &lt;b&gt;&amp;&lt;/b&gt; &quot;Rack&quot;')
+  })
+
+  it('escapes quotes and ampersands inside attributes and free text', () => {
+    const svg = hostile({ fleetName: 'Fleet' })
+    expect(svg).not.toContain('<svg onload')
+    expect(svg).toContain('x86_64 · Ubuntu &amp; Co 26.04')
+    // CPU model is truncated before escaping, then entity-encoded - no raw markup survives.
+    expect(svg).toContain('&lt;script&gt;alert(&quot;cpu&quot;)&lt;/sc')
+    expect(svg).not.toContain('<script>alert("cpu")')
+    expect(svg).toContain('GPU&apos;&amp;&quot;&gt;&lt;svg onload=alert(1)&gt;')
+    expect(svg).toContain('host&lt;script&gt;alert(1)&lt;/script&gt;')
+  })
+
+  it('contains no unescaped script/iframe/img markup anywhere in the output', () => {
+    const svg = hostile({ fleetName: '<script>x</script>' })
+    expect(svg).not.toMatch(/<(script|iframe|img|svg onload)[\s>]/i)
+    expect(svg).not.toMatch(/[^&;](lt|gt|quot|apos|amp);/)
+  })
+})
