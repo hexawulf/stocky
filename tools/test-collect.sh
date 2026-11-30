@@ -538,6 +538,15 @@ check '--dry-run collects nothing' 'false 1' "$([ -e "$work/dry.json" ] && echo 
 printf 'pi-a\nnas-a --no-sudo\n' >"$work/hosts.conf"
 "$PULL" -c "$work/hosts.conf" --push https://stocky.example.com --dry-run >"$work/pull-dry.out"
 check 'stocky-fleet-pull.sh --dry-run lists targets' 2 "$(grep -c 'would collect via SSH' "$work/pull-dry.out")"
+printf 'zk@nas.lan:2222\nfe80::2\n' >"$work/hosts.conf"
+"$PULL" -c "$work/hosts.conf" --push https://stocky.example.com --dry-run >"$work/pull-dry.out" 2>&1
+check 'fleet-pull accepts user@host:port and bare IPv6 targets' 2 "$(grep -c 'would collect via SSH' "$work/pull-dry.out")"
+for bad_target in '-oProxyCommand=evil host' 'host;touch /tmp/pwned' 'host$(id)' 'host|id' 'ho`id`st'; do
+  printf '%s\n' "$bad_target" >"$work/hosts.conf"
+  rc=0; "$PULL" -c "$work/hosts.conf" --push https://stocky.example.com --dry-run >"$work/pull-bad.out" 2>&1 || rc=$?
+  check "fleet-pull rejects unsafe SSH target: $bad_target" 2 "$rc"
+  check "fleet-pull names the rejected target: $bad_target" 1 "$(grep -c 'rejected unsafe SSH target' "$work/pull-bad.out")"
+done
 
 echo '# schema (docs/discovery-schema.json)'
 if node "$ROOT/scripts/validate-schema.mjs" "$work/pi5.json" "$work/x86.json" "$work/kvm.json" "$work/synology.json" "$work/wsl2.json" "$work/nvidia.json" "$work/smartwarn.json" "$work/hostile.json" "$work/out.json" >"$work/schema.out"; then

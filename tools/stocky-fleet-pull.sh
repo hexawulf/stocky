@@ -75,6 +75,12 @@ trap 'rm -rf "$work"' EXIT
 # Anything shell-significant (quotes, semicolons, backticks, $(...), &, |) is
 # rejected before it can reach the remote SSH command line.
 FLAGS_OK_RE='^(-{1,2}[A-Za-z0-9][A-Za-z0-9._-]*|[A-Za-z0-9][A-Za-z0-9._=:/+,-]*)$'
+# SSH targets from hosts.conf: [user@]host with an optional :port
+# (bare IPv6 works too, since : is admitted). The first character must be
+# alnum or underscore, so a target can never be mistaken for an ssh
+# option (-oProxyCommand=...). No spaces or shell metacharacters are
+# admitted anywhere in the target.
+TARGET_OK_RE='^[A-Za-z0-9_]([A-Za-z0-9_.:@-]*[A-Za-z0-9_])?$'
 validate_extra_flags() {
   # $1 = extra flags string, $2 = target label for the error message
   local flags=$1 target=$2 word
@@ -83,6 +89,13 @@ validate_extra_flags() {
       die "hosts.conf: rejected unsafe extra flag '$word' for target '$target' (allowed: dashed options and simple values; no quotes, semicolons, backticks, \$(), & or |)" 2
     fi
   done
+}
+validate_target() {
+  # $1 = SSH target ([user@]host[:port])
+  local target=$1
+  if ! [[ $target =~ $TARGET_OK_RE ]]; then
+    die "hosts.conf: rejected unsafe SSH target '$target' (allowed: [user@]host with optional :port, bare IPv6; no spaces, shell metacharacters or leading dashes)" 2
+  fi
 }
 
 ok_count=0
@@ -96,6 +109,7 @@ while IFS= read -r raw_line || [ -n "$raw_line" ]; do
   extra_flags=${line#"$target"}
   extra_flags=${extra_flags#"${extra_flags%%[![:space:]]*}"}
   [ $no_sudo -eq 1 ] && extra_flags="$extra_flags --no-sudo"
+  validate_target "$target"
   validate_extra_flags "$extra_flags" "$target"
 
   if [ $dry -eq 1 ]; then
@@ -106,7 +120,10 @@ while IFS= read -r raw_line || [ -n "$raw_line" ]; do
   info "collecting from $target..."
   snap="$work/snap_${ok_count}.json"
   resp="$work/resp_${ok_count}.json"
-  if ssh -o BatchMode=yes -o ConnectTimeout=10 "$target" "bash -s -- $extra_flags" <"$COLLECT" >"$snap" 2>>"$LOG"; then
+  # The leading -- ends ssh's own option parsing, and every word of
+  # $extra_flags passed validate_extra_flags above, so the remote shell
+  # only ever sees allowlisted words.
+  if ssh -o BatchMode=yes -o ConnectTimeout=10 -- "$target" "bash -s -- $extra_flags" <"$COLLECT" >"$snap" 2>>"$LOG"; then
     code=$(printf 'Authorization: Bearer %s\n' "$tok" | curl -sS -o "$resp" -w '%{http_code}' --connect-timeout 10 --max-time 30 -X POST "$push_url/api/stocky/ingest" -H 'Content-Type: application/json' -H @- --data-binary "@$snap" 2>>"$LOG" || echo 000)
     if [ "$code" = 200 ] || [ "$code" = 201 ]; then
       info "  $target -> pushed ok (HTTP $code)"
