@@ -426,6 +426,11 @@ check '--print-systemd outputs timer unit' 1 "$("$COLLECT" --print-systemd | gre
 check '--print-cron outputs cron snippet' 1 "$("$COLLECT" --print-cron | grep -c '@reboot')"
 check '--print-cron never silences output' 0 "$("$COLLECT" --print-cron | grep -c '/dev/null')"
 check '--print-cron logs to ~/logs' 2 "$("$COLLECT" --print-cron | grep -c 'stocky-collect-cron.log')"
+check '--print-cron mkdirs ~/logs first (A5-N1)' 2 "$("$COLLECT" --print-cron | grep -c 'mkdir -p')"
+printf 'pi-a *\n' >"$work/hosts.conf"
+rc=0; "$PULL" -c "$work/hosts.conf" --push https://stocky.example.com --dry-run >"$work/pull-glob.out" 2>&1 || rc=$?
+check 'fleet-pull rejects a bare glob flag (A5-N2)' 2 "$rc"
+check 'fleet-pull names the rejected glob flag' 1 "$(grep -c "rejected unsafe extra flag '\*'" "$work/pull-glob.out")"
 
 echo '# Raspberry Pi 5 with NVMe (v2 schema)'
 make_pi "$work/pi5" 0

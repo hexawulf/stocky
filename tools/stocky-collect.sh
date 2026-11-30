@@ -117,9 +117,11 @@ if [ $print_cron -eq 1 ]; then
 # Stocky hardware discovery — daily at 04:15 + 5 min after reboot.
 # Cron output goes to a log file, never the bit bucket: a rejected or
 # expired token would otherwise fail silently (check the log when
-# snapshots stop arriving).
-15 4 * * * $HOME/bin/stocky-collect.sh --push "$target_url" --token-file "$tfile" >>"$HOME/logs/stocky-collect-cron.log" 2>&1
-@reboot sleep 300 && $HOME/bin/stocky-collect.sh --push "$target_url" --token-file "$tfile" >>"$HOME/logs/stocky-collect-cron.log" 2>&1
+# snapshots stop arriving). The log directory is created by the cron line
+# itself because this script may be the first thing to touch ~/logs on a
+# fresh host (A5 round-2 N1).
+15 4 * * * mkdir -p "$HOME/logs" && $HOME/bin/stocky-collect.sh --push "$target_url" --token-file "$tfile" >>"$HOME/logs/stocky-collect-cron.log" 2>&1
+@reboot sleep 300 && mkdir -p "$HOME/logs" && $HOME/bin/stocky-collect.sh --push "$target_url" --token-file "$tfile" >>"$HOME/logs/stocky-collect-cron.log" 2>&1
 EOF
   exit 0
 fi
