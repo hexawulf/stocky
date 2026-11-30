@@ -51,6 +51,17 @@ CLAUDE.local.md
 *.pem
 *.key
 
+# Private keys, keystores and token files (extension-less SSH keys included)
+id_rsa
+id_ed25519
+id_ecdsa
+id_dsa
+*.keystore
+*.kdbx
+*.token
+*.p12
+*.pfx
+
 # OS files
 Thumbs.db
 ehthumbs.db
