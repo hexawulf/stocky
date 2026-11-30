@@ -23,7 +23,14 @@ It runs as **one Docker container**: [PocketBase](https://pocketbase.io)
 | **Host Hardware Anatomy Inspector** | **Global `⌘K` Command Palette & Serial Search** |
 | ![Stocky 1.2 Host Hardware Anatomy Inspector](docs/screenshots/host-inspector.png) | ![Stocky 1.2 Global Cmd+K Command Palette & Serial Search](docs/screenshots/command-palette.png) |
 
-## What's new in v1.2.0
+## What's new in v1.3.0
+
+- **Security audit release:** a full 10-layer security audit is published in-repo (`docs/security/SECURITY_AUDIT_2026-11-30.md`) with 23 findings fixed: rate limits on sign-in and password reset, scoped and expiring ingest tokens, server-managed host telemetry, a repaired image build with pinned PocketBase digests, and supply-chain hardening (attested, HIGH-gated releases; see below).
+- **Attested releases:** `release.yml` now fails on fixable HIGH Trivy findings, runs the publish job in a `release` environment, attests the pushed image (verify with `gh attestation verify oci://index.docker.io/0xwulf/stocky:1.3.0`), and creates the GitHub release itself with the SBOM and `SHA256SUMS` assets.
+- **Stable Vue:** Vue moves off the 3.6 release candidate to stable **3.5.46**; the PocketBase JS SDK moves to 0.29.0.
+- **CSP-validated e2e + axe a11y checks in CI:** the signed-in app must produce zero CSP violations under the exact production policy (proved via a report-uri proxy with a negative control), and axe WCAG 2.x AA checks run on landing, sign-in and the main views.
+
+### Earlier in v1.2.0
 
 - **Public Landing Page (`/welcome`):** Signed-out visitors to `/` now see a fast, same-origin public overview of Stocky (features, screenshots, quick-start Docker Compose / `docker run` snippet, and direct **Sign in** button) while signed-in users land straight on **Fleet** and deep links keep redirecting through `/login?redirect=…`.
 - **WCAG AA Contrast, UI & Mobile Polish:** Upgraded light/dark contrast tokens (primary buttons 5.01:1 light / 9.70:1 dark), fixed secondary button borders across views and dialogs, replaced missing-glyph Unicode symbols with crisp icons, fitted all 5 Fleet KPI cards on one desktop row, and eliminated horizontal overflow on 390 px mobile Settings.

@@ -5,6 +5,52 @@ All notable changes to Stocky. The format follows
 [Semantic Versioning](https://semver.org/). Docker images are published as
 `0xwulf/stocky:<version>`, `:<major>.<minor>` and `:latest`.
 
+## [1.3.0] - 2026-11-30
+
+### Security
+
+- **Published security audit (docs/security/SECURITY_AUDIT_2026-11-30.md):** a 10-layer swarm audit of the whole
+  codebase and git history raised 40 findings, 35 were independently verified, and 23 are fixed in this release
+  (every fix has its own regression test or build proof).
+- **Request rate limits enabled (AUTHN-001):** PocketBase ships its rate limits disabled; migration
+  `1791072012` enables them, so password sign-in is limited to 10 attempts/minute per address and
+  password-reset requests to 5/minute.
+- **Ingest tokens hardened:** site-scoped tokens can no longer touch hosts outside their site (API-002), tokens
+  expire after 90 days by default with a 180-day grace for existing automation (CRYPTO-002), the 60/hour ingest
+  limit now counts requests per token instead of being unreachable (API-001), token create/revoke/use are
+  audit-logged, and token records can no longer be deleted through the records API (API-003).
+- **Hosts telemetry fields are server-managed (AUTHZ-002):** `machineIdHash`, `lastSeenAt`, `lastCollector`,
+  `specs`, `smartSummary` and `driftCount` are no longer client-writable.
+- **Supply chain:** the Docker image builds again (the `scripts/check-robots.mjs` copy was missing since #9),
+  the PocketBase release digests are pinned per arch, `claude.yml` no longer persists write credentials and is
+  SHA-pinned, the compose template drops capabilities, npm install scripts are suppressed, production
+  dependencies are audited in CI, and a CODEOWNERS file was added.
+
+### Changed
+
+- **Vue off the release candidate:** `vue` moves from `3.6.0-rc.0` to the latest stable **3.5.46** (the app uses
+  no 3.6-only feature); `vue-router` 5.5.3, `vite` 8.4.0, `vitest` 5.1.2 and the PocketBase JS SDK **0.29.0**.
+- **Attested releases:** the release workflow now fails on fixable **HIGH** as well as CRITICAL Trivy findings
+  (a PocketBase-binary-bound CVE can be accepted in `.trivyignore` with a reason and a 90-day expiry), publishes
+  from a `release` environment, **attests the pushed multi-arch image** (`gh attestation verify`), and **creates
+  the GitHub release itself** from the CHANGELOG section with the SBOM and `SHA256SUMS` assets — `gh release
+  create` is never run by hand anymore.
+- **CI builds the image on every PR** (`Trivy image scan (amd64)` job), so the image cannot silently rot again.
+
+### Added
+
+- **CSP-validated e2e:** the full signed-in session (part create, stock movement, fleet, export, About) runs
+  behind a proxy that enforces the exact production CSP with a `report-uri` and asserts zero
+  `securitypolicyviolation` events and zero reports, plus a negative control that proves the reporting path.
+- **Accessibility a11y checks in CI:** axe (wcag2a/2aa/21a/21aa) on the landing, sign-in and main views with
+  transitions disabled, and no-horizontal-scroll assertions at 390 px.
+- **Release workflow contract test** (`scripts/release-workflow.test.mjs`), run by CI.
+
+### Fixed
+
+- The low-stock indicator dot is announced by screen readers (`role="img"`), and an installed-empty host links
+  straight to "Record install". Dead exports were removed.
+
 ## [1.2.0] - 2026-11-23
 
 ### Added
