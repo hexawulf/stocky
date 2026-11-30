@@ -21,6 +21,20 @@ copied into the build (CONTAINERS-001) — CI never builds an image, so this had
   `protect-main` ruleset with the final CI job names as required checks (CICD-006), and enable Dependabot
   alerts + private vulnerability reporting.
 
+**Post-audit update (2026-11-30, after the 1.3.0 release).** The counts in the table below are as
+audited and are not changed. Since then:
+
+- **CICD-004** (Trivy gate lets fixable HIGH through) and **DEPS-001** (Vue release candidate) were fixed
+  in the 1.3.0 release PR (#13): the release gate now fails on fixable CRITICAL **and** HIGH for both
+  architectures, and Vue is on the stable 3.5 line.
+- **CICD-005** is done: the Docker Hub secrets live only in the `release` environment (deployments limited
+  to `main` and `v*.*.*` tags); the repo-level copies were deleted.
+- **CICD-006** (ruleset part) is done: `protect-main` requires `Test` and `Trivy image scan (amd64)`, and a
+  `protect-release-tags` ruleset covers `v*` tags. Dependabot alerts, Dependabot security updates and
+  private vulnerability reporting are on.
+- Still open by design: CICD-001 (accepted residual), AUTHN-002, AUTHZ-004, DEPS-002 and the info items.
+  The ingest-token rotation before 2027-05-29 remains a manual action.
+
 Findings by severity (found → confirmed → fixed in this PR / deferred):
 
 | Severity | Found | Confirmed | Fixed | Deferred / report-only |
