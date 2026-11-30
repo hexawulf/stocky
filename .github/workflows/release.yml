@@ -1,13 +1,13 @@
 # Release: on a pushed tag vX.Y.Z (or by hand for an existing tag), run the CI
 # suites on that tag, then build linux/amd64 + linux/arm64 and push
-# 0xwulf/stocky:X.Y.Z, :X.Y and :latest with SBOM and provenance attestations.
-# Only runs in hexawulf/stocky; Docker Hub credentials are used in the publish
-# job alone, after the tests passed.
-# Trivy gate (same steps as ContainerYard): before Docker Hub is touched, an
-# amd64 copy of the image is built and scanned. A fixable CRITICAL fails the
-# release; fixable HIGH and all findings go to the job summary and the
-# Security tab (SARIF). Accepted findings go in .trivyignore with a reason and
-# an expiry.
+# 0xwulf/stocky:X.Y.Z, :X.Y and :latest with SBOM and provenance attestations,
+# attest the pushed image (SLSA build provenance via GitHub artifact
+# attestation), and create the GitHub release with the SBOM and SHA256SUMS
+# assets. Only runs in hexawulf/stocky; Docker Hub credentials are used in the
+# publish job alone (environment: release), after the tests passed.
+# Trivy gate: a fixable CRITICAL or HIGH fails the release (a HIGH that only a
+# newer PocketBase could fix goes in .trivyignore with a reason and an
+# expiry). Everything else goes to the job summary and the Security tab.
 name: Release
 
 on:
@@ -79,13 +79,18 @@ jobs:
       ref: ${{ needs.tag.outputs.ref }}
 
   publish:
-    name: Build and push (amd64, arm64)
+    name: Build, attest and push (amd64, arm64)
     needs: [tag, test]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    environment: release
     permissions:
       contents: read
       security-events: write   # Trivy SARIF -> Security tab
+      id-token: write          # artifact attestation
+      attestations: write      # artifact attestation
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     steps:
       - name: Check out the tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -152,6 +157,7 @@ jobs:
           crit=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL")] | length' "$out/fixable.json")
           high=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="HIGH")] | length' "$out/fixable.json")
           echo "critical=$crit" >>"$GITHUB_OUTPUT"
+          echo "high=$high" >>"$GITHUB_OUTPUT"
           {
             echo "### Trivy: ${{ needs.tag.outputs.tag }} (linux/amd64)"
             echo
@@ -172,17 +178,18 @@ jobs:
           sarif_file: ${{ runner.temp }}/trivy/trivy.sarif
           category: trivy-image
 
-      - name: Trivy gate (fixable CRITICAL)
+      - name: Trivy gate (fixable CRITICAL and HIGH)
         env:
           CRIT: ${{ steps.trivy.outputs.critical }}
+          HIGH: ${{ steps.trivy.outputs.high }}
           EVENT: ${{ github.event_name }}
         run: |
-          if [ "$CRIT" -eq 0 ]; then
-            echo "no fixable CRITICAL findings"
+          if [ "$CRIT" -eq 0 ] && [ "$HIGH" -eq 0 ]; then
+            echo "no fixable CRITICAL or HIGH findings"
           elif [ "$EVENT" = schedule ]; then
-            echo "::warning::$CRIT fixable CRITICAL findings; weekly refresh publishes anyway, see the job summary"
+            echo "::warning::$CRIT fixable CRITICAL / $HIGH HIGH findings; weekly refresh publishes anyway, see the job summary"
           else
-            echo "::error::$CRIT fixable CRITICAL findings; release blocked before Docker Hub. Fix them, or add a reasoned, expiring entry to .trivyignore"
+            echo "::error::$CRIT fixable CRITICAL / $HIGH HIGH findings; release blocked before Docker Hub. Fix them, or add a reasoned, expiring entry to .trivyignore"
             exit 1
           fi
 
@@ -196,6 +203,7 @@ jobs:
       # use github.ref, which is a branch for workflow_dispatch). The OCI labels
       # come from the Dockerfile, filled by VERSION and REVISION.
       - name: Build and push
+        id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -210,6 +218,14 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # GitHub artifact attestation of the pushed multi-arch index.
+      - name: Attest the pushed image
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: index.docker.io/0xwulf/stocky
+          subject-digest: "sha256:${{ steps.push.outputs.digest }}"
+          push-to-registry: true
+
       - name: Sync Docker Hub overview (docs/dockerhub.md)
         continue-on-error: true
         uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
@@ -219,3 +235,78 @@ jobs:
           repository: 0xwulf/stocky
           readme-filepath: ./docs/dockerhub.md
           short-description: 'Self-hosted homelab hardware topology & spare parts ledger (PocketBase + Vue 3, amd64 + arm64).'
+
+  release:
+    name: GitHub release
+    needs: [tag, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write   # create the release
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.tag.outputs.ref }}
+          persist-credentials: false
+
+      - name: Release notes from the CHANGELOG
+        env:
+          TAG: ${{ needs.tag.outputs.tag }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          ver="${TAG#v}"
+          # prefix-matching awk: the heading may carry " - <date>"; the section must be non-empty
+          notes=$(awk -v ver="$ver" '
+            index($0, "## [" ver "]") == 1 { in_section = 1; next }
+            in_section && /^## \[/ { in_section = 0 }
+            in_section { print }
+          ' CHANGELOG.md)
+          if [ -z "$(printf '%s' "$notes" | tr -d '[:space:]')" ]; then
+            echo "::error::CHANGELOG.md has no non-empty section for $ver"
+            exit 1
+          fi
+          {
+            echo "## What's new in $ver"
+            echo
+            printf '%s\n' "$notes"
+            echo
+            echo "---"
+            echo
+            echo "## Container image"
+            echo
+            echo "- Image: \`0xwulf/stocky:$ver\` (multi-arch: linux/amd64, linux/arm64)"
+            echo "- Digest: \`sha256:$DIGEST\`"
+            echo "- SBOM and checksums are attached to this release as assets; the image is attested (\`gh attestation verify\`)."
+            echo
+            echo '```'
+            echo "docker pull 0xwulf/stocky:$ver"
+            echo '```'
+          } > notes.md
+
+      - name: Extract the image SBOM (linux/amd64 SPDX document)
+        env:
+          TAG: ${{ needs.tag.outputs.tag }}
+        run: |
+          ver="${TAG#v}"
+          docker buildx imagetools inspect "0xwulf/stocky:$ver" --format '{{json .SBOM}}' \
+            | jq '.["linux/amd64"].SPDX' > "stocky-$ver-sbom.spdx.json"
+          test -s "stocky-$ver-sbom.spdx.json"
+          jq -e '.SPDXID == "SPDXRef-DOCUMENT"' "stocky-$ver-sbom.spdx.json" >/dev/null
+
+      - name: SHA256SUMS
+        env:
+          TAG: ${{ needs.tag.outputs.tag }}
+        run: |
+          ver="${TAG#v}"
+          sha256sum "stocky-$ver-sbom.spdx.json" > SHA256SUMS
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.tag.outputs.tag }}
+        run: |
+          ver="${TAG#v}"
+          gh release create "$TAG" --verify-tag --title "Stocky $ver" \
+            --notes-file notes.md \
+            "stocky-$ver-sbom.spdx.json" "SHA256SUMS"

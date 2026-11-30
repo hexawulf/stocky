@@ -46,6 +46,9 @@ jobs:
       - name: Dependency audit
         run: npm audit --omit=dev --audit-level=high
 
+      - name: Release workflow contract
+        run: node scripts/release-workflow.test.mjs
+
       - name: Unit and component tests
         run: npm test
 
