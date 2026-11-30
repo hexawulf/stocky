@@ -4,6 +4,8 @@
 // - POST /api/stocky/ingest (Bearer stky_<token>, rate-limited, body cap 512 KB)
 // - POST /api/stocky/drift/{id}/apply (user auth, transactional apply into ledger)
 // - POST /api/stocky/drift/{id}/dismiss (user auth, dismiss pending drift)
+// The per-token request limiter lives in lib/stocky.js (ingestRateAllow):
+// JSVM route callbacks do not share this file's top-level scope.
 
 routerAdd('POST', '/api/stocky/ingest', (e) => {
   const s = require(`${__hooks}/lib/stocky.js`)
@@ -37,6 +39,13 @@ routerAdd('POST', '/api/stocky/ingest', (e) => {
         data: { code: 'invalid_token' },
       })
     }
+    if (!s.ingestRateAllow(tok.id)) {
+      return e.json(429, {
+        status: 429,
+        message: 'Ingest rate limit exceeded (60 requests/hour per token)',
+        data: { code: 'rate_limited' },
+      })
+    }
 
     const uid = tok.getString('user')
     const info = e.requestInfo()
@@ -56,27 +65,6 @@ routerAdd('POST', '/api/stocky/ingest', (e) => {
       s.fail('too_large', 'The snapshot is larger than 512 KB')
     }
     const snapshot = d.validateSnapshot(rawBody, { maxChars: 512 * 1024 })
-
-    // Rate limit check: max 60 snapshots per hour for this user/host
-    const oneHourAgo = new Date(Date.now() - 3600 * 1000)
-      .toISOString()
-      .replace('T', ' ')
-      .slice(0, 19)
-    const recentSnaps = e.app.findRecordsByFilter(
-      'pending_snapshots',
-      'user = {:uid} && created >= {:since}',
-      '',
-      65,
-      0,
-      { uid: uid, since: oneHourAgo },
-    )
-    if (recentSnaps.length >= 60) {
-      return e.json(429, {
-        status: 429,
-        message: 'Ingest rate limit exceeded (60 snapshots/hour)',
-        data: { code: 'rate_limited' },
-      })
-    }
 
     let outcome = null
     e.app.runInTransaction((txApp) => {

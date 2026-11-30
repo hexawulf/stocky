@@ -1378,6 +1378,26 @@ console.log('# automated fleet ingest, tokens, and drift inbox (Phase 2)')
 }
 
 // =====================================================================================
+console.log('# ingest rate limit (API-001): per-token request counter')
+{
+  const acct = await account(`ratelimit_${Date.now()}@test.local`, 'standard')
+  const tok = await post('/api/stocky/tokens', { label: 'RL token', scope: 'fleet' }, acct.pb)
+  const send = (body, token = tok.token) =>
+    fetch(`${BASE}/api/stocky/ingest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+    }).then((r) => r.status)
+  // invalid snapshots still count: the limiter sits in front of validation
+  let statuses = []
+  for (let i = 0; i < 62; i++) statuses.push(await send({ schema: 'nope' }))
+  eq('first 60 requests pass the limiter (400 invalid snapshot)', 400, statuses[0])
+  eq('request 60 still not rate limited', 400, statuses[59])
+  eq('request 61 is rate limited (429)', 429, statuses[60])
+  eq('request 62 still rate limited (429)', 429, statuses[61])
+}
+
+// =====================================================================================
 console.log('# deleting the user removes units and imports too')
 await admin.collection('users').delete(A.id)
 eq(
