@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "pocketbase": "^0.29.0",
-    "vue": "^3.6.0-rc.0",
+    "vue": "^3.5.46",
     "vue-router": "^5.5.3"
   },
   "devDependencies": {
@@ -38,19 +38,6 @@
     "node": "^22.18.0 || >=24.12.0"
   },
   "overrides": {
-    "vue": "^3.6.0-rc.0",
-    "@vue/compiler-core": "^3.6.0-rc.0",
-    "@vue/compiler-dom": "^3.6.0-rc.0",
-    "@vue/compiler-sfc": "^3.6.0-rc.0",
-    "@vue/compiler-ssr": "^3.6.0-rc.0",
-    "@vue/compiler-vapor": "^3.6.0-rc.0",
-    "@vue/reactivity": "^3.6.0-rc.0",
-    "@vue/runtime-core": "^3.6.0-rc.0",
-    "@vue/runtime-dom": "^3.6.0-rc.0",
-    "@vue/runtime-vapor": "^3.6.0-rc.0",
-    "@vue/server-renderer": "^3.6.0-rc.0",
-    "@vue/shared": "^3.6.0-rc.0",
-    "@vue/compat": "^3.6.0-rc.0",
     "glob": "^14.0.6",
     "minimatch": "^11.0.9",
     "source-map-js": "^1.2.4"
