@@ -345,11 +345,24 @@ export function prepareExportData(
   }
 }
 
+// Escape a user-controlled value before interpolating it into the shared Markdown export.
+// Backslash-escapes Markdown-significant characters (code spans, emphasis, links/images,
+// headers, table pipes) and defangs raw HTML by entity-encoding &, < and > so a hostile
+// host/site label cannot inject markup, links, or images into the exported .md file.
+export function escapeMd(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/([\\`*_{}[\]()#+!|])/g, '\\$1')
+}
+
 export function generateFleetMarkdown(hosts = [], locationsById = {}, options = {}, meta = {}) {
   const data = prepareExportData(hosts, locationsById, options, meta)
   const s = data.summary
+  const md = (v) => escapeMd(v)
   const lines = [
-    `# ${data.fleetName} — Hardware Topology & Spec Matrix`,
+    `# ${md(data.fleetName)} — Hardware Topology & Spec Matrix`,
     '',
     `> **Hosts:** ${s.totalHosts} · **Compute:** ${s.totalCores} cores (${s.arm64Count} ARM64 / ${s.x86Count} x86_64) · **Memory:** ${s.totalRamLabel} · **Storage:** ${s.totalStorageLabel} (${s.totalDrives} drives)`,
     '',
@@ -358,14 +371,14 @@ export function generateFleetMarkdown(hosts = [], locationsById = {}, options = 
   ]
 
   for (const h of data.hosts) {
-    const archOs = [h.platform, h.os].filter(Boolean).join(' · ') || '—'
-    const cpuCol = h.cpu ? `${h.cpu}${h.cores ? ` (${h.cores}C)` : ''}` : '—'
-    const ramCol = [h.ramLabel, h.ramType].filter((x) => x && x !== '—').join(' ') || '—'
-    const drivesCol = h.drives.map((d) => d.shortLabel).join(', ') || '—'
-    const gpusCol = h.gpus.map((g) => g.model).join(', ') || '—'
-    const smartCol = h.smartStatus.toUpperCase()
+    const archOs = md([h.platform, h.os].filter(Boolean).join(' · ')) || '—'
+    const cpuCol = h.cpu ? `${md(h.cpu)}${h.cores ? ` (${h.cores}C)` : ''}` : '—'
+    const ramCol = md([h.ramLabel, h.ramType].filter((x) => x && x !== '—').join(' ')) || '—'
+    const drivesCol = md(h.drives.map((d) => d.shortLabel).join(', ')) || '—'
+    const gpusCol = md(h.gpus.map((g) => g.model).join(', ')) || '—'
+    const smartCol = md(String(h.smartStatus).toUpperCase())
     lines.push(
-      `| **${h.label}** | ${h.site} | ${FORM_FACTOR_LABELS[h.formFactor] || h.formFactor} | ${archOs} | ${cpuCol} | ${ramCol} | ${h.storageLabel} | ${drivesCol} | ${gpusCol} | ${smartCol} |`,
+      `| **${md(h.label)}** | ${md(h.site)} | ${md(FORM_FACTOR_LABELS[h.formFactor] || h.formFactor)} | ${archOs} | ${cpuCol} | ${ramCol} | ${md(h.storageLabel)} | ${drivesCol} | ${gpusCol} | ${smartCol} |`,
     )
   }
 
