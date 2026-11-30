@@ -2,7 +2,7 @@
 // states). Raw responses go to the console, never to the screen.
 
 export const NETWORK_MESSAGE = "Can't reach the server"
-export const UNEXPECTED_MESSAGE = 'Something went wrong. Please try again.'
+const UNEXPECTED_MESSAGE = 'Something went wrong. Please try again.'
 
 // -> { kind: 'network' | 'session' | 'validation' | 'fields' | 'unexpected' | 'aborted',
 //      code, message, data, fields }
