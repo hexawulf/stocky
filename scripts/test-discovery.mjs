@@ -1453,6 +1453,45 @@ console.log('# site-scoped ingest tokens fail closed outside their site (API-002
 }
 
 // =====================================================================================
+console.log('# ingest tokens expire (CRYPTO-002)')
+{
+  const acct3 = await account(`expiry_${Date.now()}@test.local`, 'standard')
+  const t = await post('/api/stocky/tokens', { label: 'with expiry', scope: 'fleet' }, acct3.pb)
+  check('token created with expiresAt', !!t.record.expiresAt, t.record)
+  eq('default expiry is ~90 days out', true, Date.parse(t.record.expiresAt) > Date.now() + 89 * 86400 * 1000)
+  const bad = await attempt(() =>
+    post('/api/stocky/tokens', { label: 'bad expiry', scope: 'fleet', expiresDays: 0 }, acct3.pb),
+  )
+  eq('expiresDays 0 rejected', 'invalid_expiry', bad.code)
+  const short = await post(
+    '/api/stocky/tokens',
+    { label: 'short expiry', scope: 'fleet', expiresDays: 1 },
+    acct3.pb,
+  )
+  check('expiresDays 1 accepted', !!short.record.expiresAt, short.record)
+  // force it into the past, then ingest: must be rejected before any work
+  await admin.collection('ingest_tokens').update(short.record.id, {
+    expiresAt: new Date(Date.now() - 1000).toISOString(),
+  })
+  const vps3 = JSON.parse(readFileSync(`${REPO}/tools/fixtures/kvm-vps.json`, 'utf8'))
+  const exp = await fetch(`${BASE}/api/stocky/ingest`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${short.token}` },
+    body: JSON.stringify(vps3),
+  })
+  const expBody = await exp.json()
+  eq('expired token rejected (401)', 401, exp.status)
+  eq('expired token error code', 'expired_token', expBody?.data?.code)
+  // an active token still works
+  const okRes = await fetch(`${BASE}/api/stocky/ingest`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t.token}` },
+    body: JSON.stringify(vps3),
+  })
+  eq('unexpired token still ingests', 200, okRes.status)
+}
+
+// =====================================================================================
 console.log('# deleting the user removes units and imports too')
 await admin.collection('users').delete(A.id)
 eq(

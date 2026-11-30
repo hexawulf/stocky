@@ -39,6 +39,14 @@ routerAdd('POST', '/api/stocky/ingest', (e) => {
         data: { code: 'invalid_token' },
       })
     }
+    const expiresAt = tok.getString('expiresAt')
+    if (expiresAt && Date.parse(expiresAt) < Date.now()) {
+      return e.json(401, {
+        status: 401,
+        message: 'Ingest token has expired; create a new one',
+        data: { code: 'expired_token' },
+      })
+    }
     if (!s.ingestRateAllow(tok.id)) {
       return e.json(429, {
         status: 429,
