@@ -83,7 +83,7 @@ done
 
 if [ $print_systemd -eq 1 ]; then
   target_url=${push_url:-https://stocky.example.com}
-  tfile=${token_file:-~/.config/stocky/ingest.token}
+  tfile=${token_file:-"$HOME/.config/stocky/ingest.token"}
   cat <<EOF
 # ~/.config/systemd/user/stocky-collect.service
 [Unit]
@@ -92,7 +92,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=$HOME/bin/stocky-collect.sh --push $target_url --token-file $tfile
+ExecStart=$HOME/bin/stocky-collect.sh --push "$target_url" --token-file "$tfile"
 
 # ~/.config/systemd/user/stocky-collect.timer
 [Unit]
@@ -112,11 +112,11 @@ fi
 
 if [ $print_cron -eq 1 ]; then
   target_url=${push_url:-https://stocky.example.com}
-  tfile=${token_file:-~/.config/stocky/ingest.token}
+  tfile=${token_file:-"$HOME/.config/stocky/ingest.token"}
   cat <<EOF
 # Stocky hardware discovery — daily at 04:15 + 5 min after reboot
-15 4 * * * $HOME/bin/stocky-collect.sh --push $target_url --token-file $tfile >/dev/null 2>&1
-@reboot sleep 300 && $HOME/bin/stocky-collect.sh --push $target_url --token-file $tfile >/dev/null 2>&1
+15 4 * * * $HOME/bin/stocky-collect.sh --push "$target_url" --token-file "$tfile" >/dev/null 2>&1
+@reboot sleep 300 && $HOME/bin/stocky-collect.sh --push "$target_url" --token-file "$tfile" >/dev/null 2>&1
 EOF
   exit 0
 fi
