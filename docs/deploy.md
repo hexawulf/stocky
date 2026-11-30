@@ -102,6 +102,15 @@ the dashboard. Never put SMTP credentials in a file in this repo.
 - A new image applies its **migrations on start**. Take a backup before a
   release that changes the schema, or pin a version tag and update
   deliberately. Watchtower and similar updaters work, with that caveat.
+- **Upgrading to 1.3.0 resets the rate-limit settings.** Migration
+  `1791072012_rate_limits.js` enables PocketBase's rate limits and installs
+  Stocky's standard rules (10/min for `*:auth`, 5/min for
+  `*:requestPasswordReset`, plus the PocketBase defaults), replacing any
+  rules you configured yourself. If you customized rate limits, note them
+  before upgrading and re-apply them afterwards; the migration runs on
+  container start. Also note the auth limits key on the address PocketBase
+  sees — behind a reverse proxy without trusted `X-Forwarded-For` (see
+  above), all clients share one 10/min sign-in bucket.
 - Your own seed presets go in `pb_data/stocky-presets.json`
   ([presets.md](presets.md)).
 

@@ -952,7 +952,9 @@ function becameRetired(record) {
 // rows, which per-host retention keeps far below the threshold, so the limit
 // was unreachable. The map is bounded by the token count and resets on
 // server restart. JSVM route callbacks do not share top-level scope, so
-// handlers require() this module (cached: one shared map per server).
+// handlers require() this module; PocketBase caches the module per goja
+// VM, so each VM in the pool keeps its own map — the effective ceiling is
+// (VM pool size) × 60 per hour for a holder of a valid token, not 60.
 const INGEST_RATE_MAX = 60
 const INGEST_RATE_WINDOW_MS = 3600 * 1000
 const ingestBuckets = new Map() // token record id -> { count, resetAt }
