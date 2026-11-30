@@ -47,6 +47,14 @@ routerAdd('POST', '/api/stocky/ingest', (e) => {
         data: { code: 'expired_token' },
       })
     }
+    // security audit trail (API-003): log the use by display prefix only
+    console.log(
+      JSON.stringify({
+        event: 'stocky.ingest',
+        user: tok.getString('user'),
+        tokenPrefix: tok.getString('tokenPrefix'),
+      }),
+    )
     if (!s.ingestRateAllow(tok.id)) {
       return e.json(429, {
         status: 429,

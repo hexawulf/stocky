@@ -1492,6 +1492,19 @@ console.log('# ingest tokens expire (CRYPTO-002)')
 }
 
 // =====================================================================================
+console.log('# token records cannot be deleted via the records API (API-003)')
+{
+  const acct4 = await account(`audit_${Date.now()}@test.local`, 'standard')
+  const t = await post('/api/stocky/tokens', { label: 'audit token', scope: 'fleet' }, acct4.pb)
+  const del = await attempt(() => acct4.pb.collection('ingest_tokens').delete(t.record.id))
+  eq('records API delete of a token is forbidden (403)', 403, del.status)
+  const revoke = await post(`/api/stocky/tokens/${t.record.id}/revoke`, {}, acct4.pb)
+  eq('revoke route still works', true, revoke.revoked)
+  const after = await acct4.pb.collection('ingest_tokens').getOne(t.record.id)
+  eq('revoked token record still exists (not deleted)', true, after.revoked)
+}
+
+// =====================================================================================
 console.log('# deleting the user removes units and imports too')
 await admin.collection('users').delete(A.id)
 eq(

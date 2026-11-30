@@ -83,6 +83,18 @@ routerAdd(
       record.set('expiresAt', expiresAt)
       e.app.save(record)
 
+      // security audit trail (API-003): stdout is captured by the container
+      // runtime; never log the token itself, only its display prefix
+      console.log(
+        JSON.stringify({
+          event: 'stocky.token.created',
+          user: uid,
+          tokenPrefix: record.getString('tokenPrefix'),
+          scope: scope,
+          expiresAt: expiresAt,
+        }),
+      )
+
       return e.json(200, {
         token: plaintext,
         record: {
@@ -113,6 +125,13 @@ routerAdd(
       const record = s.findOwned(e.app, 'ingest_tokens', id, e.auth.id, 'Token')
       record.set('revoked', true)
       e.app.save(record)
+      console.log(
+        JSON.stringify({
+          event: 'stocky.token.revoked',
+          user: e.auth.id,
+          tokenPrefix: record.getString('tokenPrefix'),
+        }),
+      )
       return e.json(200, { id: record.id, revoked: true })
     })
   },
