@@ -114,9 +114,12 @@ if [ $print_cron -eq 1 ]; then
   target_url=${push_url:-https://stocky.example.com}
   tfile=${token_file:-"$HOME/.config/stocky/ingest.token"}
   cat <<EOF
-# Stocky hardware discovery — daily at 04:15 + 5 min after reboot
-15 4 * * * $HOME/bin/stocky-collect.sh --push "$target_url" --token-file "$tfile" >/dev/null 2>&1
-@reboot sleep 300 && $HOME/bin/stocky-collect.sh --push "$target_url" --token-file "$tfile" >/dev/null 2>&1
+# Stocky hardware discovery — daily at 04:15 + 5 min after reboot.
+# Cron output goes to a log file, never the bit bucket: a rejected or
+# expired token would otherwise fail silently (check the log when
+# snapshots stop arriving).
+15 4 * * * $HOME/bin/stocky-collect.sh --push "$target_url" --token-file "$tfile" >>"$HOME/logs/stocky-collect-cron.log" 2>&1
+@reboot sleep 300 && $HOME/bin/stocky-collect.sh --push "$target_url" --token-file "$tfile" >>"$HOME/logs/stocky-collect-cron.log" 2>&1
 EOF
   exit 0
 fi

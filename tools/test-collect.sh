@@ -424,6 +424,8 @@ rc=0; "$COLLECT" --token secret >/dev/null 2>&1 || rc=$?
 check 'raw --token on CLI argv refused (exit 2)' 2 "$rc"
 check '--print-systemd outputs timer unit' 1 "$("$COLLECT" --print-systemd | grep -c 'OnCalendar=daily')"
 check '--print-cron outputs cron snippet' 1 "$("$COLLECT" --print-cron | grep -c '@reboot')"
+check '--print-cron never silences output' 0 "$("$COLLECT" --print-cron | grep -c '/dev/null')"
+check '--print-cron logs to ~/logs' 2 "$("$COLLECT" --print-cron | grep -c 'stocky-collect-cron.log')"
 
 echo '# Raspberry Pi 5 with NVMe (v2 schema)'
 make_pi "$work/pi5" 0
