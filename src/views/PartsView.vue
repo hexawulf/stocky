@@ -108,7 +108,13 @@ const newPartLink = computed(() => ({
             </span>
           </span>
           <span class="qty">
-            <span v-if="isLowStock(p)" class="low" title="Low stock" aria-label="Low stock"></span>
+            <span
+              v-if="isLowStock(p)"
+              class="low"
+              role="img"
+              title="Low stock"
+              aria-label="Low stock"
+            ></span>
             {{ formatQty(p.spareTotal, p.unit) }}
           </span>
         </RouterLink>
