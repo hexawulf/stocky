@@ -132,7 +132,12 @@ const unitOf = (s) => {
               <span class="badge">{{ formatQty(row.qty, row.part.unit) }}</span>
             </li>
           </ul>
-          <p v-else class="muted">Nothing recorded as installed</p>
+          <p v-else class="muted">
+              Nothing recorded as installed ·
+              <RouterLink :to="{ name: 'record', query: { type: 'install', host: h.host.id } }"
+                >Record install</RouterLink
+              >
+            </p>
         </div>
       </div>
     </details>
