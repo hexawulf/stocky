@@ -70,6 +70,21 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
+# Conservative allowlist for the per-host extra flags read from hosts.conf:
+# dashed option words (--no-sudo, --physical-only) and simple values only.
+# Anything shell-significant (quotes, semicolons, backticks, $(...), &, |) is
+# rejected before it can reach the remote SSH command line.
+FLAGS_OK_RE='^(-{1,2}[A-Za-z0-9][A-Za-z0-9._-]*|[A-Za-z0-9][A-Za-z0-9._=:/+,-]*)$'
+validate_extra_flags() {
+  # $1 = extra flags string, $2 = target label for the error message
+  local flags=$1 target=$2 word
+  for word in $flags; do
+    if ! [[ $word =~ $FLAGS_OK_RE ]]; then
+      die "hosts.conf: rejected unsafe extra flag '$word' for target '$target' (allowed: dashed options and simple values; no quotes, semicolons, backticks, \$(), & or |)" 2
+    fi
+  done
+}
+
 ok_count=0
 fail_count=0
 while IFS= read -r raw_line || [ -n "$raw_line" ]; do
@@ -81,6 +96,7 @@ while IFS= read -r raw_line || [ -n "$raw_line" ]; do
   extra_flags=${line#"$target"}
   extra_flags=${extra_flags#"${extra_flags%%[![:space:]]*}"}
   [ $no_sudo -eq 1 ] && extra_flags="$extra_flags --no-sudo"
+  validate_extra_flags "$extra_flags" "$target"
 
   if [ $dry -eq 1 ]; then
     echo "would collect via SSH: $target ${extra_flags:+(flags: $extra_flags)} -> ${push_url:-stdout}"
