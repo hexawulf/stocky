@@ -893,10 +893,19 @@ count=0
 for x in "${items[@]+"${items[@]}"}"; do [ -n "$x" ] && count=$((count + 1)); done
 
 if [ -n "$out" ]; then
-  tmp="$out.tmp.$$"
-  emit >"$tmp"
-  mv "$tmp" "$out"
-  info "wrote $count items to $out (log: $LOG)"
+  # Write through a mktemp-created file next to the target (mktemp creates it
+  # with 0600, so the snapshot is never world-readable) instead of a
+  # predictable $out.tmp.$$ path, then atomically move it into place.
+  out_dir=.
+  case $out in */*) out_dir=${out%/*} ;; esac
+  tmp=$(mktemp "$out_dir/.stocky-collect.tmp.XXXXXX") || die "mktemp failed next to $out" 1
+  if emit >"$tmp"; then
+    mv -f "$tmp" "$out"
+    info "wrote $count items to $out (log: $LOG)"
+  else
+    rm -f "$tmp"
+    die "failed writing snapshot to $out" 1
+  fi
 fi
 
 if [ -n "$push_url" ]; then
