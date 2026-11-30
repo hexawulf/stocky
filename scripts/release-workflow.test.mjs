@@ -77,7 +77,7 @@ check(
   readFileSync(`${ROOT}/.trivyignore`, 'utf8')
     .split('\n')
     .filter((l) => /^CVE-/.test(l))
-    .every((l) => /# expiration date: \d{4}-\d{2}-\d{2}/.test(l)),
+    .every((l) => / exp:\d{4}-\d{2}-\d{2}/.test(l)),
 )
 
 // 7. artifact attestation of the pushed image
@@ -88,7 +88,7 @@ check(
 check(
   'attestation subject is the docker hub image',
   /subject-name:\s*index\.docker\.io\/0xwulf\/stocky/.test(wf) &&
-    /subject-digest:\s*"sha256:\$\{\{ steps\.push\.outputs\.digest \}\}"/.test(wf),
+    /subject-digest:\s*"\$\{\{ steps\.push\.outputs\.digest \}\}"/.test(wf),
 )
 check('attestation pushed to the registry', /push-to-registry:\s*true/.test(wf))
 check('publish job can attest (id-token + attestations)', /id-token:\s*write/.test(publishBlock) && /attestations:\s*write/.test(publishBlock))

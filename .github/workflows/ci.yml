@@ -126,7 +126,7 @@ jobs:
             echo "Fixable after .trivyignore: **$crit CRITICAL**, **$high HIGH**."
           } >>"$GITHUB_STEP_SUMMARY"
           if [ "$((crit + high))" -gt 0 ]; then
-            echo "::error::$CRIT fixable CRITICAL / $HIGH HIGH findings; fix them or add a reasoned, expiring .trivyignore entry"
+            echo "::error::$crit fixable CRITICAL / $high HIGH findings; fix them or add a reasoned, expiring .trivyignore entry"
             exit 1
           fi
 

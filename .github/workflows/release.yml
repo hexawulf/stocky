@@ -77,6 +77,9 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       ref: ${{ needs.tag.outputs.ref }}
+    permissions:
+      contents: read
+      security-events: write # ci.yml's Trivy image scan job asks for it; GitHub rejects a nested job that requests more than the caller grants
 
   publish:
     name: Build, attest and push (amd64, arm64)
@@ -182,12 +185,9 @@ jobs:
         env:
           CRIT: ${{ steps.trivy.outputs.critical }}
           HIGH: ${{ steps.trivy.outputs.high }}
-          EVENT: ${{ github.event_name }}
         run: |
           if [ "$CRIT" -eq 0 ] && [ "$HIGH" -eq 0 ]; then
             echo "no fixable CRITICAL or HIGH findings"
-          elif [ "$EVENT" = schedule ]; then
-            echo "::warning::$CRIT fixable CRITICAL / $HIGH HIGH findings; weekly refresh publishes anyway, see the job summary"
           else
             echo "::error::$CRIT fixable CRITICAL / $HIGH HIGH findings; release blocked before Docker Hub. Fix them, or add a reasoned, expiring entry to .trivyignore"
             exit 1
@@ -215,6 +215,7 @@ jobs:
             REVISION=${{ steps.rev.outputs.sha }}
           sbom: true
           provenance: mode=max
+          pull: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -223,7 +224,7 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: index.docker.io/0xwulf/stocky
-          subject-digest: "sha256:${{ steps.push.outputs.digest }}"
+          subject-digest: "${{ steps.push.outputs.digest }}"
           push-to-registry: true
 
       - name: Sync Docker Hub overview (docs/dockerhub.md)
@@ -276,7 +277,7 @@ jobs:
             echo "## Container image"
             echo
             echo "- Image: \`0xwulf/stocky:$ver\` (multi-arch: linux/amd64, linux/arm64)"
-            echo "- Digest: \`sha256:$DIGEST\`"
+            echo "- Digest: \`$DIGEST\`"
             echo "- SBOM and checksums are attached to this release as assets; the image is attested (\`gh attestation verify\`)."
             echo
             echo '```'
