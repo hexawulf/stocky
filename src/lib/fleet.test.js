@@ -263,3 +263,69 @@ describe('Markdown export escaping (WEB-001)', () => {
     expect(out).not.toContain('\\-')
   })
 })
+
+describe('SVG export escaping regression (WEB-003)', () => {
+  // The SVG is rendered via v-html, so escXml() must neutralize every stored value
+  // interpolated into markup. These tests pin that behavior against hostile input.
+  const HOSTILE_HOSTS = [
+    {
+      id: 'sv1',
+      label: 'host<script>alert(1)</script>',
+      site: 'lab',
+      formFactor: 'sbc',
+      lastSeenAt: '2026-11-22T10:00:00Z',
+      smartSummary: { status: 'ok' },
+      specs: {
+        hostname: 'sv1',
+        platform: 'x86_64',
+        model: 'AMD "Ryzen" & <iframe src=evil>',
+        os: { name: 'Ubuntu & Co', version: '26.04', kernel: "6.12'; alert(1); '" },
+        cpu: { model: '<script>alert("cpu")</script>', physicalCores: 4 },
+        memory: { totalBytes: 17179869184 },
+        storage: {
+          totalBytes: 1000204886016,
+          drives: [
+            {
+              vendor: 'Att"ack',
+              model: "<img src=x onerror='alert(1)'>",
+              sizeBytes: 1000204886016,
+              interface: 'nvme',
+            },
+          ],
+        },
+        gpus: [{ model: "GPU'&\"><svg onload=alert(1)>", vramBytes: 12884901888 }],
+      },
+    },
+  ]
+  const SVG_LOCATIONS = { lab: { id: 'lab', label: 'Lab <b>&</b> "Rack"', sortOrder: 0 } }
+
+  const hostile = (meta) => generateFleetSvg(HOSTILE_HOSTS, SVG_LOCATIONS, {}, meta)
+
+  it('escapes angle brackets, quotes and ampersands in host and site names', () => {
+    const svg = hostile({ fleetName: 'Fleet<svg onload=alert(1)>&"' })
+    expect(svg).not.toContain('host<script>')
+    expect(svg).not.toContain('<img src=x')
+    expect(svg).not.toContain('<svg onload')
+    expect(svg).not.toContain('<iframe src=evil>')
+    expect(svg).toContain('host&lt;script&gt;alert(1)&lt;/script&gt;')
+    expect(svg).toContain('Fleet&lt;svg onload=alert(1)&gt;&amp;&quot;')
+    expect(svg).toContain('Lab &lt;b&gt;&amp;&lt;/b&gt; &quot;Rack&quot;')
+  })
+
+  it('escapes quotes and ampersands inside attributes and free text', () => {
+    const svg = hostile({ fleetName: 'Fleet' })
+    expect(svg).not.toContain('<svg onload')
+    expect(svg).toContain('x86_64 · Ubuntu &amp; Co 26.04')
+    // CPU model is truncated before escaping, then entity-encoded - no raw markup survives.
+    expect(svg).toContain('&lt;script&gt;alert(&quot;cpu&quot;)&lt;/sc')
+    expect(svg).not.toContain('<script>alert("cpu")')
+    expect(svg).toContain('GPU&apos;&amp;&quot;&gt;&lt;svg onload=alert(1)&gt;')
+    expect(svg).toContain('host&lt;script&gt;alert(1)&lt;/script&gt;')
+  })
+
+  it('contains no unescaped script/iframe/img markup anywhere in the output', () => {
+    const svg = hostile({ fleetName: '<script>x</script>' })
+    expect(svg).not.toMatch(/<(script|iframe|img|svg onload)[\s>]/i)
+    expect(svg).not.toMatch(/[^&;](lt|gt|quot|apos|amp);/)
+  })
+})
