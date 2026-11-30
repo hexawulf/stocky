@@ -896,14 +896,17 @@ count=0
 for x in "${items[@]+"${items[@]}"}"; do [ -n "$x" ] && count=$((count + 1)); done
 
 if [ -n "$out" ]; then
-  # Write through a mktemp-created file next to the target (mktemp creates it
-  # with 0600, so the snapshot is never world-readable) instead of a
+  # Write through a mktemp-created file next to the target instead of a
   # predictable $out.tmp.$$ path, then atomically move it into place.
+  # mktemp creates 0600 and mv preserves that, so restore the mode the
+  # caller's umask asks for (022 -> 644, 077 -> 600); the snapshot is
+  # never world-readable unless the caller's umask says so.
   out_dir=.
   case $out in */*) out_dir=${out%/*} ;; esac
   tmp=$(mktemp "$out_dir/.stocky-collect.tmp.XXXXXX") || die "mktemp failed next to $out" 1
   if emit >"$tmp"; then
     mv -f "$tmp" "$out"
+    chmod "$(printf '%o' $((8#666 & ~8#"$(umask)")))" "$out"
     info "wrote $count items to $out (log: $LOG)"
   else
     rm -f "$tmp"

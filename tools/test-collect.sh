@@ -535,6 +535,10 @@ echo '# -o FILE, --dry-run, and stocky-fleet-pull.sh --dry-run'
 export FAKE="$work/pi5"
 STOCKY_COLLECT_ROOT="$FAKE/root" "$COLLECT" -o "$work/out.json" >"$work/o.stdout" 2>/dev/null
 check '-o writes the file, nothing on stdout' '0 true' "$(wc -c <"$work/o.stdout" | tr -d ' ') $(q "$work/out.json" 'j.items.length > 0')"
+( umask 022; STOCKY_COLLECT_ROOT="$FAKE/root" "$COLLECT" -o "$work/umask22.json" >/dev/null 2>&1 )
+check '-o output mode honors umask 022 (644)' 644 "$(stat -c %a "$work/umask22.json")"
+( umask 077; STOCKY_COLLECT_ROOT="$FAKE/root" "$COLLECT" -o "$work/umask77.json" >/dev/null 2>&1 )
+check '-o output mode honors umask 077 (600)' 600 "$(stat -c %a "$work/umask77.json")"
 STOCKY_COLLECT_ROOT="$FAKE/root" "$COLLECT" --dry-run -o "$work/dry.json" >"$work/dry.out" 2>&1
 check '--dry-run collects nothing' 'false 1' "$([ -e "$work/dry.json" ] && echo true || echo false) $(grep -c 'dry run' "$work/dry.out")"
 printf 'pi-a\nnas-a --no-sudo\n' >"$work/hosts.conf"
