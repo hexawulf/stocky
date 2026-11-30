@@ -16,6 +16,7 @@ CLAUDE*.md
 # not used by the image
 docs
 scripts
+!scripts/check-robots.mjs
 e2e
 test-results
 playwright-report
