@@ -83,12 +83,16 @@ FLAGS_OK_RE='^(-{1,2}[A-Za-z0-9][A-Za-z0-9._-]*|[A-Za-z0-9][A-Za-z0-9._=:/+,-]*)
 TARGET_OK_RE='^[A-Za-z0-9_]([A-Za-z0-9_.:@-]*[A-Za-z0-9_])?$'
 validate_extra_flags() {
   # $1 = extra flags string, $2 = target label for the error message
+  # set -f: glob characters (e.g. a bare *) must never expand against the
+  # working directory before the allowlist sees them (A5 round-2 N2)
   local flags=$1 target=$2 word
+  set -f
   for word in $flags; do
     if ! [[ $word =~ $FLAGS_OK_RE ]]; then
       die "hosts.conf: rejected unsafe extra flag '$word' for target '$target' (allowed: dashed options and simple values; no quotes, semicolons, backticks, \$(), & or |)" 2
     fi
   done
+  set +f
 }
 validate_target() {
   # $1 = SSH target ([user@]host[:port])
