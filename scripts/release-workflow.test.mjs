@@ -107,7 +107,15 @@ check('notes must be non-empty', /no non-empty section for/.test(releaseBlock))
 check('SBOM asset extracted with imagetools', /imagetools inspect .*--format '{{json \.SBOM}}'/.test(releaseBlock))
 check('SHA256SUMS asset', /sha256sum "stocky-\$ver-sbom\.spdx\.json" > SHA256SUMS/.test(releaseBlock))
 
-// 10. CI runs this contract test
+// 10. both pushed architectures are scanned before Docker Hub (A5-9)
+check(
+  'amd64 and arm64 are both built for the scan',
+  /name: Build amd64 for the scan/.test(wf) && /name: Build arm64 for the scan/.test(wf),
+)
+check('scan builds match the push build (pull: true)', (wf.match(/pull: true/g) || []).length >= 3)
+check('Trivy scans both archs and the gate sums them', /trivy stocky:scan-arm64/.test(wf) && /fixable-arm64\.json/.test(wf))
+
+// 11. CI runs this contract test
 check('CI runs the contract test', /node scripts\/release-workflow\.test\.mjs/.test(ci))
 
 console.log(`release-workflow contract: passed: ${pass}  failed: ${fail}`)

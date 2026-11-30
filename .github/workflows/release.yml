@@ -123,8 +123,8 @@ jobs:
           flavor: |
             latest=${{ (github.event_name == 'workflow_dispatch' && !inputs.latest) && 'false' || 'auto' }}
 
-      # Same Dockerfile, args and cache as the real build, amd64 only, loaded
-      # into the runner's Docker so Trivy can read it. No registry credentials yet.
+      # Same Dockerfile, args and cache as the real build, per-arch, loaded
+      # into the runner's Docker so Trivy can read both. No registry credentials yet.
       - name: Build amd64 for the scan
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -133,6 +133,20 @@ jobs:
           load: true
           push: false
           tags: stocky:scan
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            REVISION=${{ steps.rev.outputs.sha }}
+          pull: true
+          cache-from: type=gha
+
+      - name: Build arm64 for the scan
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/arm64
+          load: true
+          push: false
+          tags: stocky:scan-arm64
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
             REVISION=${{ steps.rev.outputs.sha }}
@@ -149,27 +163,31 @@ jobs:
           out="$RUNNER_TEMP/trivy"   # outside the build context
           mkdir -p "$out/cache"
           trivy() {
+            local img="$1"; shift
             docker run --rm \
               -v /var/run/docker.sock:/var/run/docker.sock:ro \
               -v "$PWD:/src" -w /src \
               -v "$out:/out" -v "$out/cache:/root/.cache/trivy" \
-              "$TRIVY_IMAGE" image --quiet --scanners vuln "$@" stocky:scan
+              "$TRIVY_IMAGE" image --quiet --scanners vuln "$@" "$img"
           }
-          trivy --format sarif --output /out/trivy.sarif
-          trivy --severity CRITICAL,HIGH --ignore-unfixed --format json --output /out/fixable.json
-          crit=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL")] | length' "$out/fixable.json")
-          high=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="HIGH")] | length' "$out/fixable.json")
+          trivy stocky:scan --format sarif --output /out/trivy.sarif
+          trivy stocky:scan-arm64 --format sarif --output /out/trivy-arm64.sarif
+          trivy stocky:scan --severity CRITICAL,HIGH --ignore-unfixed --format json --output /out/fixable.json
+          trivy stocky:scan-arm64 --severity CRITICAL,HIGH --ignore-unfixed --format json --output /out/fixable-arm64.json
+          crit=$(jq -s '[.[] | .Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL")] | length' "$out/fixable.json" "$out/fixable-arm64.json")
+          high=$(jq -s '[.[] | .Results[]?.Vulnerabilities[]? | select(.Severity=="HIGH")] | length' "$out/fixable.json" "$out/fixable-arm64.json")
           echo "critical=$crit" >>"$GITHUB_OUTPUT"
           echo "high=$high" >>"$GITHUB_OUTPUT"
           {
-            echo "### Trivy: ${{ needs.tag.outputs.tag }} (linux/amd64)"
+            echo "### Trivy: ${{ needs.tag.outputs.tag }} (linux/amd64 + linux/arm64)"
             echo
-            echo "Fixable: **$crit CRITICAL**, **$high HIGH**. All severities, fixed or not, are in the Security tab."
+            echo "Fixable: **$crit CRITICAL**, **$high HIGH** across both pushed architectures. All severities, fixed or not, are in the Security tab."
             if [ "$((crit + high))" -gt 0 ]; then
               echo
-              echo "| Severity | Package | Installed | Fixed in | ID |"
-              echo "|---|---|---|---|---|"
-              jq -r '.Results[]? | .Vulnerabilities[]? | "| \(.Severity) | \(.PkgName) | \(.InstalledVersion) | \(.FixedVersion) | \(.VulnerabilityID) |"' "$out/fixable.json" | sort -u
+              echo "| Severity | Package | Installed | Fixed in | ID | Arch |"
+              echo "|---|---|---|---|---|---|"
+              jq -r '.Results[]? | .Vulnerabilities[]? | "| \(.Severity) | \(.PkgName) | \(.InstalledVersion) | \(.FixedVersion) | \(.VulnerabilityID) | amd64 |"' "$out/fixable.json" | sort -u
+              jq -r '.Results[]? | .Vulnerabilities[]? | "| \(.Severity) | \(.PkgName) | \(.InstalledVersion) | \(.FixedVersion) | \(.VulnerabilityID) | arm64 |"' "$out/fixable-arm64.json" | sort -u
             fi
           } >>"$GITHUB_STEP_SUMMARY"
 
@@ -180,6 +198,14 @@ jobs:
         with:
           sarif_file: ${{ runner.temp }}/trivy/trivy.sarif
           category: trivy-image
+
+      - name: Upload Trivy arm64 results to the Security tab
+        if: always() && steps.trivy.outcome == 'success'
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/trivy/trivy-arm64.sarif
+          category: trivy-image-arm64
 
       - name: Trivy gate (fixable CRITICAL and HIGH)
         env:
