@@ -1398,6 +1398,61 @@ console.log('# ingest rate limit (API-001): per-token request counter')
 }
 
 // =====================================================================================
+console.log('# site-scoped ingest tokens fail closed outside their site (API-002)')
+{
+  const acct2 = await account(`sitescope_${Date.now()}@test.local`, 'standard')
+  // auto-register a host in the account's first site via a fleet token
+  const fleetTok = await post(
+    '/api/stocky/tokens',
+    { label: 'fleet for sitescope', scope: 'fleet', autoRegisterHosts: true },
+    acct2.pb,
+  )
+  const vps = JSON.parse(readFileSync(`${REPO}/tools/fixtures/kvm-vps.json`, 'utf8'))
+  const first = await fetch(`${BASE}/api/stocky/ingest`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${fleetTok.token}` },
+    body: JSON.stringify(vps),
+  })
+  eq('fleet token auto-registers the host', 200, first.status)
+  const sites = await acct2.pb.collection('locations').getFullList({
+    filter: acct2.pb.filter("kind = 'site' && retired = false"),
+  })
+  check('account has a site to host the token', sites.length > 0, sites)
+  // a second site, and a site-scoped token bound to it
+  const other = await acct2.pb.collection('locations').create({
+    user: acct2.id,
+    label: 'Other Lab',
+    kind: 'site',
+    sortOrder: 2,
+  })
+  const siteTok = await post(
+    '/api/stocky/tokens',
+    { label: 'other-site token', scope: 'site', defaultSite: other.id },
+    acct2.pb,
+  )
+  const res = await fetch(`${BASE}/api/stocky/ingest`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${siteTok.token}` },
+    body: JSON.stringify(vps),
+  })
+  const resBody = await res.json()
+  eq('site token cannot ingest for a host in another site (400)', 400, res.status)
+  eq('site mismatch error code', 'site_mismatch', resBody?.data?.code)
+  // ...but a fresh hostname auto-registers inside the token site
+  const vps2 = JSON.parse(JSON.stringify(vps).replaceAll(vps.host.hostname, 'brand-new-host-01'))
+  vps2.host.machineIdHash = `mid-brand-new-${Date.now()}`
+  const okIngest = await fetch(`${BASE}/api/stocky/ingest`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${siteTok.token}` },
+    body: JSON.stringify(vps2),
+  })
+  eq('site token auto-registers a new host inside its site', 200, okIngest.status)
+  const okBody = await okIngest.json()
+  const newHost = await acct2.pb.collection('hosts').getOne(okBody.hostId)
+  eq('new host landed in the token site', other.id, newHost.site)
+}
+
+// =====================================================================================
 console.log('# deleting the user removes units and imports too')
 await admin.collection('users').delete(A.id)
 eq(

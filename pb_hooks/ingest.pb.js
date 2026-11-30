@@ -148,6 +148,24 @@ routerAdd('POST', '/api/stocky/ingest', (e) => {
         }
       }
 
+      // Scope enforcement (security audit API-002): a site-scoped token may
+      // only resolve, update or register hosts inside its own site. The
+      // fleet-wide host matching above is intentionally left unchanged and
+      // fails closed here, so a leaked site token cannot touch other sites.
+      const scope = tok.getString('scope')
+      if (scope === 'site') {
+        const siteId = tok.getString('defaultSite')
+        if (!siteId) {
+          s.fail('invalid_token', 'Site-scoped token has no site; revoke and recreate it')
+        }
+        if (hostRecord && hostRecord.getString('site') !== siteId) {
+          s.fail(
+            'site_mismatch',
+            `"${hostRecord.getString('label')}" is outside this token's site`,
+          )
+        }
+      }
+
       if (hostRecord.getBool('retired')) {
         s.fail('retired', `${hostRecord.getString('label')} is retired`)
       }
