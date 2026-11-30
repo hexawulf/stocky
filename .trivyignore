@@ -8,4 +8,4 @@
 # reverse proxy; the vulnerable code path is not reachable from the app's
 # unauthenticated routes.
 # Expiry: 2027-02-28 (re-evaluate on the next PocketBase bump).
-CVE-2026-78661 # expiration date: 2027-02-28
+CVE-2026-78661 exp:2027-02-28
