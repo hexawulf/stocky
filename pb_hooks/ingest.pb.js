@@ -84,9 +84,19 @@ routerAdd('POST', '/api/stocky/ingest', (e) => {
 
     let outcome = null
     e.app.runInTransaction((txApp) => {
-      // 1. Resolve target host
+      // 1. Resolve target host. Site-scoped tokens only ever update hosts
+      // inside their site: a snapshot that matches a host elsewhere fails
+      // closed with a generic message (no label, no cross-site probing,
+      // audit A5-6), and one that matches nothing anywhere auto-registers
+      // inside the token site. The unique (user, label) index makes anything
+      // else impossible, so we never touch the other site's host.
       let hostRecord = null
       const pinnedHostId = tok.getString('host')
+      const tokScope = tok.getString('scope')
+      const tokSiteId = tok.getString('defaultSite')
+      if (tokScope === 'site' && !tokSiteId) {
+        s.fail('invalid_token', 'Site-scoped token has no site; revoke and recreate it')
+      }
       if (pinnedHostId) {
         hostRecord = s.findOwned(txApp, 'hosts', pinnedHostId, uid, 'Host')
       } else {
@@ -164,22 +174,10 @@ routerAdd('POST', '/api/stocky/ingest', (e) => {
         }
       }
 
-      // Scope enforcement (security audit API-002): a site-scoped token may
-      // only resolve, update or register hosts inside its own site. The
-      // fleet-wide host matching above is intentionally left unchanged and
-      // fails closed here, so a leaked site token cannot touch other sites.
-      const scope = tok.getString('scope')
-      if (scope === 'site') {
-        const siteId = tok.getString('defaultSite')
-        if (!siteId) {
-          s.fail('invalid_token', 'Site-scoped token has no site; revoke and recreate it')
-        }
-        if (hostRecord && hostRecord.getString('site') !== siteId) {
-          s.fail(
-            'site_mismatch',
-            `"${hostRecord.getString('label')}" is outside this token's site`,
-          )
-        }
+      // Scope enforcement (audit A5-6 / API-002): a resolved host outside the
+      // token site fails closed; the generic message never names the host.
+      if (tokScope === 'site' && hostRecord && hostRecord.getString('site') !== tokSiteId) {
+        s.fail('site_mismatch', 'The snapshot does not match a host in this token site')
       }
 
       if (hostRecord.getBool('retired')) {

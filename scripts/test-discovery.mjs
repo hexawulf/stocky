@@ -1414,6 +1414,9 @@ console.log('# site-scoped ingest tokens fail closed outside their site (API-002
     body: JSON.stringify(vps),
   })
   eq('fleet token auto-registers the host', 200, first.status)
+  const firstBody = await first.json()
+  const firstHostId = firstBody.hostId
+  const firstDriftCount = (await acct2.pb.collection('hosts').getOne(firstHostId)).driftCount
   const sites = await acct2.pb.collection('locations').getFullList({
     filter: acct2.pb.filter("kind = 'site' && retired = false"),
   })
@@ -1427,7 +1430,7 @@ console.log('# site-scoped ingest tokens fail closed outside their site (API-002
   })
   const siteTok = await post(
     '/api/stocky/tokens',
-    { label: 'other-site token', scope: 'site', defaultSite: other.id },
+    { label: 'other-site token', scope: 'site', defaultSite: other.id, autoRegisterHosts: true },
     acct2.pb,
   )
   const res = await fetch(`${BASE}/api/stocky/ingest`, {
@@ -1436,8 +1439,13 @@ console.log('# site-scoped ingest tokens fail closed outside their site (API-002
     body: JSON.stringify(vps),
   })
   const resBody = await res.json()
-  eq('site token cannot ingest for a host in another site (400)', 400, res.status)
-  eq('site mismatch error code', 'site_mismatch', resBody?.data?.code)
+  // the snapshot matches a host in another site: fail closed, generic
+  // message, the host is never named or updated (audit A5-6)
+  eq('out-of-site match rejected', 400, res.status)
+  eq('rejection code is site_mismatch', 'site_mismatch', resBody.data.code)
+  const firstHost = await acct2.pb.collection('hosts').getOne(firstHostId)
+  eq('original host driftCount untouched', firstDriftCount, firstHost.driftCount)
+  eq('rejection never names the other site host', true, !JSON.stringify(resBody).includes(firstHost.label))
   // ...but a fresh hostname auto-registers inside the token site
   const vps2 = JSON.parse(JSON.stringify(vps).replaceAll(vps.host.hostname, 'brand-new-host-01'))
   vps2.host.machineIdHash = `mid-brand-new-${Date.now()}`
