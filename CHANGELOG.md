@@ -5,6 +5,13 @@ All notable changes to Stocky. The format follows
 [Semantic Versioning](https://semver.org/). Docker images are published as
 `0xwulf/stocky:<version>`, `:<major>.<minor>` and `:latest`.
 
+## [1.3.1] - 2026-12-01
+
+### Added
+
+- **Windows host hardware discovery via WSL2 interop (`tools/stocky-collect.sh` v2.1.0):** when running inside WSL2, the collector now automatically queries the underlying Windows host via non-elevated PowerShell CIM (`Get-CimInstance`) to report real physical RAM and per-DIMM modules, motherboard/system model, physical NVMe/SATA/USB drives (filtering virtual VHDX disks), physical NICs, Windows OS version (`<Edition> (WSL2)`), and host uptime, while keeping `/usr/lib/wsl/lib/nvidia-smi` for exact NVIDIA GPU VRAM and UUID. Falls back cleanly to WSL2 guest telemetry if interop is unavailable, and adds `--wsl-guest` to opt out explicitly.
+- **Collector test profile & fixture:** added `wsl2-windows-host.json` and regression tests for Windows-via-WSL2 collection, `--wsl-guest`, and interop fallback in `tools/test-collect.sh`.
+
 ## [1.3.0] - 2026-11-30
 
 ### Security

@@ -5,7 +5,9 @@
 #              Prints JSON (schema stocky.discovery/2, docs/discovery-schema.json)
 #              to stdout, -o FILE, or pushes directly via --push BASE_URL.
 #              Supports bare-metal Linux, SBCs (Raspberry Pi), KVM/cloud VPSes,
-#              Synology DSM NASes, and WSL2 (--physical-only restores v1 VM refusal).
+#              Synology DSM NASes, and WSL2 (automatically queries the Windows
+#              host via WSL interop when available; --wsl-guest forces WSL-only
+#              telemetry; --physical-only restores v1 VM refusal).
 #              Writes nothing but the JSON and its log
 #              (~/logs/stocky-collect_YYYYMMDD_HHMMSS.log). Needs no extra
 #              packages; uses smartctl, lspci, lsusb and nvidia-smi only if present.
@@ -14,12 +16,12 @@
 #              serials on x86) and smartctl (drive serials and SMART health).
 #              --no-sudo skips them.
 # Source:      https://github.com/hexawulf/stocky tools/stocky-collect.sh
-# Usage:       stocky-collect.sh [-o FILE] [--push URL] [--token-file FILE] [--no-sudo] [--physical-only] [--print-systemd] [--print-cron] [--dry-run] [-h] [--version]
+# Usage:       stocky-collect.sh [-o FILE] [--push URL] [--token-file FILE] [--no-sudo] [--physical-only] [--wsl-guest] [--print-systemd] [--print-cron] [--dry-run] [-h] [--version]
 # Exit codes:  0 ok, 1 error, 2 usage, 3 virtual machine or container (with --physical-only)
-# Modified:    2026-11-22
+# Modified:    2026-12-01
 set -euo pipefail
 
-VERSION=2.0.0
+VERSION=2.1.0
 SCHEMA=stocky.discovery/2
 MAX_ITEMS=200
 
@@ -32,6 +34,7 @@ push_url=''
 token_file=''
 use_sudo=1
 physical_only=0
+wsl_guest=0
 print_systemd=0
 print_cron=0
 dry=0
@@ -43,6 +46,7 @@ usage() {
   echo "  --token-file FILE read ingest bearer token from FILE (or set STOCKY_TOKEN env)"
   echo "  --no-sudo         skip the two sudo commands (dmidecode, smartctl)"
   echo "  --physical-only   refuse VMs, cloud VPSes, containers and WSL (exit 3)"
+  echo "  --wsl-guest       on WSL2, collect only the Linux guest (skip Windows host interop)"
   echo "  --print-systemd   print ready-to-install systemd user timer & service units"
   echo "  --print-cron      print ready-to-install crontab snippet"
   echo "  --dry-run         print what would be read and run, collect nothing"
@@ -71,6 +75,7 @@ while [ $# -gt 0 ]; do
       ;;
     --no-sudo) use_sudo=0 ;;
     --physical-only) physical_only=1 ;;
+    --wsl-guest) wsl_guest=1 ;;
     --print-systemd) print_systemd=1 ;;
     --print-cron) print_cron=1 ;;
     --dry-run) dry=1 ;;
@@ -351,20 +356,50 @@ if [ $physical_only -eq 1 ] && [ "$virtual_bool" = true ]; then
   die "${virt_label:-virtual machine}: Stocky tracks physical hardware only" 3
 fi
 
+find_win_ps() {
+  if [ -n "${STOCKY_WIN_PS:-}" ]; then
+    [ -x "$STOCKY_WIN_PS" ] && printf '%s' "$STOCKY_WIN_PS"
+    return 0
+  fi
+  [ -z "$R" ] || return 0
+  local p
+  for p in \
+    "$(command -v pwsh.exe 2>/dev/null || true)" \
+    '/mnt/c/Program Files/PowerShell/7/pwsh.exe' \
+    "$(command -v powershell.exe 2>/dev/null || true)" \
+    '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe'; do
+    if [ -n "$p" ] && [ -x "$p" ]; then
+      printf '%s' "$p"
+      return 0
+    fi
+  done
+  return 0
+}
+
+win_ps=''
+if [ "$virtual_type" = 'wsl' ] && [ $wsl_guest -eq 0 ]; then
+  win_ps=$(find_win_ps)
+fi
+
 # --- what sudo would run here ------------------------------------------------------------
 platform=$(uname -m)
 x86=0
 case "$platform" in x86_64 | i?86) x86=1 ;; esac
 sudo_plan=()
 [ $x86 -eq 1 ] && [ "$virtual_bool" = false ] && have dmidecode && sudo_plan+=('dmidecode (memory modules, board and system serials)')
-have smartctl && sudo_plan+=('smartctl (drive serials and SMART health)')
+[ -z "$win_ps" ] && have smartctl && sudo_plan+=('smartctl (drive serials and SMART health)')
 sudo_text=$(join_list "${sudo_plan[@]+"${sudo_plan[@]}"}")
 
 # --- dry run --------------------------------------------------------------------------------
 if [ $dry -eq 1 ]; then
   info "stocky-collect $VERSION, dry run: nothing is collected or written"
-  echo "would read: /sys/class/dmi/id, /proc/device-tree, /proc/cpuinfo, /proc/meminfo, /proc/uptime, /etc/os-release, /sys/class/net, /sys/block, /sys/bus/usb/devices, /etc/machine-id (hashed)"
-  echo "would run:  lsblk, lscpu, uname$(have lspci && echo ', lspci')$(have lsusb && echo ', lsusb')$(have nvidia-smi && echo ', nvidia-smi')"
+  if [ -n "$win_ps" ]; then
+    echo "would read: Windows host hardware via WSL interop (CIM/WMI), /etc/machine-id (hashed), /proc/sys/kernel/osrelease"
+    echo "would run:  $win_ps (read-only Get-CimInstance queries)$( [ -x /usr/lib/wsl/lib/nvidia-smi ] || have nvidia-smi && echo ', nvidia-smi')"
+  else
+    echo "would read: /sys/class/dmi/id, /proc/device-tree, /proc/cpuinfo, /proc/meminfo, /proc/uptime, /etc/os-release, /sys/class/net, /sys/block, /sys/bus/usb/devices, /etc/machine-id (hashed)"
+    echo "would run:  lsblk, lscpu, uname$(have lspci && echo ', lspci')$(have lsusb && echo ', lsusb')$(have nvidia-smi && echo ', nvidia-smi')"
+  fi
   if [ $use_sudo -eq 0 ]; then
     echo "no sudo (--no-sudo): ${sudo_text:-nothing here would need it}"
   elif [ -n "$sudo_text" ]; then
@@ -453,6 +488,212 @@ dmi_s() {
   placeholder "$v" || printf '%s' "$v"
 }
 
+# --- Windows host collection via WSL2 interop -----------------------------------------------
+cpu_summary_json=''
+mem_total_bytes=''
+swap_total_bytes=''
+zram_total_bytes=0
+storage_total_bytes=0
+storage_drive_count=0
+smart_overall='unknown'
+smart_max_temp=''
+unhealthy_drives=()
+win_collected=0
+
+collect_windows_via_wsl() {
+  local ps_script ps_out
+  # Pure ASCII, no double quotes: safe for both pwsh.exe and powershell.exe via WSL interop.
+  ps_script='$ProgressPreference='\''SilentlyContinue'\'';[Console]::OutputEncoding=[Text.Encoding]::UTF8;$OutputEncoding=[Text.Encoding]::UTF8;$s=[string][char]31;function c($v){if($null -eq $v){return '\'''\''};([string]$v -replace '\''[\r\n\t\x1f]'\'','\'' '\'').Trim()};$os=Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue|Select-Object -First 1;if($os){$up=0;if($os.LastBootUpTime){$up=[int][Math]::Max(0,((Get-Date)-$os.LastBootUpTime).TotalSeconds)};$pg=0;if($os.SizeStoredInPagingFiles){$pg=[int64]$os.SizeStoredInPagingFiles*1024};Write-Output (@('\''OS'\'',(c $os.Caption),(c $os.Version),(c $os.BuildNumber),$up,$pg) -join $s)};$cs=Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue|Select-Object -First 1;$csp=Get-CimInstance Win32_ComputerSystemProduct -ErrorAction SilentlyContinue|Select-Object -First 1;if($cs){Write-Output (@('\''SYS'\'',(c $cs.Manufacturer),(c $cs.Model),(c $csp.IdentifyingNumber),([int64]$cs.TotalPhysicalMemory)) -join $s)};$bb=Get-CimInstance Win32_BaseBoard -ErrorAction SilentlyContinue|Select-Object -First 1;if($bb){Write-Output (@('\''BOARD'\'',(c $bb.Manufacturer),(c $bb.Product),(c $bb.SerialNumber),(c $bb.Version)) -join $s)};foreach($p in @(Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue)){Write-Output (@('\''CPU'\'',(c $p.Manufacturer),(c $p.Name),([int]$p.NumberOfCores),([int]$p.NumberOfLogicalProcessors),([int]$p.MaxClockSpeed)) -join $s)};foreach($m in @(Get-CimInstance Win32_PhysicalMemory -ErrorAction SilentlyContinue)){$mt=$m.SMBIOSMemoryType;if(-not $mt){$mt=$m.MemoryType};$sp=$m.ConfiguredClockSpeed;if(-not $sp){$sp=$m.Speed};Write-Output (@('\''MEM'\'',(c $m.Manufacturer),(c $m.PartNumber),(c $m.SerialNumber),([int64]$m.Capacity),([int]$mt),([int]$sp),([int]$m.FormFactor),(c $m.DeviceLocator),(c $m.BankLabel)) -join $s)};foreach($d in @(Get-CimInstance Win32_DiskDrive -ErrorAction SilentlyContinue)){Write-Output (@('\''DISK'\'',(c $d.Model),(c $d.SerialNumber),([int64]$d.Size),(c $d.InterfaceType),(c $d.MediaType),(c $d.DeviceID),(c $d.PNPDeviceID)) -join $s)};foreach($g in @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue)){Write-Output (@('\''GPU'\'',(c $g.AdapterCompatibility),(c $g.Name),([int64]$g.AdapterRAM),(c $g.PNPDeviceID)) -join $s)};foreach($n in @(Get-CimInstance Win32_NetworkAdapter -Filter '\''PhysicalAdapter=True'\'' -ErrorAction SilentlyContinue)){if($n.MACAddress){Write-Output (@('\''NIC'\'',(c $n.Manufacturer),(c $n.Name),(c $n.MACAddress),(c $n.NetConnectionID),(c $n.PNPDeviceID)) -join $s)}}'
+
+  ps_out=$(
+    (
+      if [ -z "${STOCKY_WIN_PS:-}" ] && [ -d /mnt/c ]; then cd /mnt/c; fi
+      if have timeout; then
+        timeout 25 "$win_ps" -NoProfile -NonInteractive -Command "$ps_script"
+      else
+        "$win_ps" -NoProfile -NonInteractive -Command "$ps_script"
+      fi
+    ) </dev/null 2>/dev/null | tr -d '\r'
+  ) || true
+
+  if ! grep -Eq $'^(OS|SYS|CPU|MEM)\x1f' <<<"$ps_out"; then
+    return 1
+  fi
+
+  local win_os_name='' win_os_ver='' win_sys_mem='' win_host_model=''
+  local win_cpu_model='' win_cpu_phys=0 win_cpu_log=0 win_cpu_mhz='' win_cpu_count=0
+  local win_mem_sum=0 have_nvidia_gpu=0
+
+  # Prefer nvidia-smi via WSL for NVIDIA GPUs (exact VRAM > 4 GiB, UUID, PCI slot)
+  local nvidia_bin=''
+  if have nvidia-smi; then nvidia_bin='nvidia-smi'
+  elif [ -x /usr/lib/wsl/lib/nvidia-smi ]; then nvidia_bin='/usr/lib/wsl/lib/nvidia-smi'
+  fi
+  if [ -n "$nvidia_bin" ]; then
+    while IFS=',' read -r g_name g_uuid g_mem_mib g_bus; do
+      g_name=$(trim "$g_name")
+      [ -n "$g_name" ] || continue
+      g_uuid=$(trim "$g_uuid")
+      g_mem_mib=$(trim "$g_mem_mib")
+      g_mem_mib=${g_mem_mib%% *}
+      g_bus=$(trim "$g_bus")
+      local vram_b=''
+      [[ $g_mem_mib =~ ^[0-9]+$ ]] && vram_b=$((g_mem_mib * 1048576))
+      add_item "$(obj kind gpu vendor 'NVIDIA' model "$g_name" serial "$g_uuid" 'vramBytes#' "$vram_b" bus 'pci' slot "$g_bus")"
+      have_nvidia_gpu=1
+    done < <(LC_ALL=C "$nvidia_bin" --query-gpu=name,uuid,memory.total,pci.bus_id --format=csv,noheader,nounits 2>/dev/null || true)
+  fi
+
+  while IFS=$'\037' read -r rec f1 f2 f3 f4 f5 f6 f7 f8 f9; do
+    case "$rec" in
+      OS)
+        win_os_name=$(trim "${f1#Microsoft }")
+        win_os_ver=$(trim "$f2")
+        if [ -n "$win_os_name" ]; then
+          os_name="${win_os_name} (WSL2)"
+          os_version=$win_os_ver
+          os_json=$(obj name "$os_name" version "$os_version" kernel "$kernel_ver")
+        fi
+        [[ $f4 =~ ^[0-9]+$ ]] && uptime_sec=$f4
+        [[ $f5 =~ ^[0-9]+$ ]] && swap_total_bytes=$f5
+        ;;
+      SYS)
+        local sv sm ss
+        sv=$(trim "$f1") sm=$(trim "$f2") ss=$(trim "$f3")
+        placeholder "$sv" && sv=''
+        placeholder "$sm" && sm=''
+        placeholder "$ss" && ss=''
+        [[ $f4 =~ ^[0-9]+$ ]] && [ "$f4" -gt 0 ] && win_sys_mem=$f4
+        if [ -n "$sm" ]; then
+          add_item "$(obj kind system vendor "$sv" model "$sm" serial "$ss")"
+          win_host_model=$(trim "$sv $sm")
+        fi
+        ;;
+      BOARD)
+        local bv bm bs bver
+        bv=$(trim "$f1") bm=$(trim "$f2") bs=$(trim "$f3") bver=$(trim "$f4")
+        placeholder "$bv" && bv=''
+        placeholder "$bm" && bm=''
+        placeholder "$bs" && bs=''
+        placeholder "$bver" && bver=''
+        if [ -n "$bm" ]; then
+          add_item "$(obj kind board vendor "$bv" model "$bm" serial "$bs" raw "$(raw version "$bver")")"
+          [ -n "$win_host_model" ] || win_host_model=$(trim "$bv $bm")
+        fi
+        ;;
+      CPU)
+        local cv cm cc cl cmhz
+        cv=$(trim "$f1") cm=$(trim "$f2") cc=$f3 cl=$f4 cmhz=$f5
+        case "$cv" in
+          GenuineIntel) cv=Intel ;;
+          AuthenticAMD) cv=AMD ;;
+        esac
+        if [ -n "$cm" ]; then
+          add_item "$(obj kind cpu vendor "$cv" model "$cm" slot "$([ "$win_cpu_count" -gt 0 ] && echo "socket $win_cpu_count")" raw "$(raw cores "${cc:-}" architecture "$platform")")"
+          [ -n "$win_cpu_model" ] || win_cpu_model=$cm
+          [[ $cc =~ ^[0-9]+$ ]] && win_cpu_phys=$((win_cpu_phys + cc))
+          [[ $cl =~ ^[0-9]+$ ]] && win_cpu_log=$((win_cpu_log + cl))
+          if [[ $cmhz =~ ^[0-9]+$ ]] && [ "$cmhz" -gt 0 ]; then
+            [ -n "$win_cpu_mhz" ] || win_cpu_mhz=$cmhz
+          fi
+          win_cpu_count=$((win_cpu_count + 1))
+        fi
+        ;;
+      MEM)
+        local mv mp ms mbytes mtype_code mspeed mform_code mloc mbank mtype='' mform=''
+        mv=$(trim "$f1") mp=$(trim "$f2") ms=$(trim "$f3") mbytes=$f4
+        mtype_code=$f5 mspeed=$f6 mform_code=$f7 mloc=$(trim "$f8") mbank=$(trim "$f9")
+        [[ $mbytes =~ ^[0-9]+$ ]] && [ "$mbytes" -gt 0 ] || continue
+        win_mem_sum=$((win_mem_sum + mbytes))
+        placeholder "$mv" && mv=''
+        placeholder "$mp" && mp=''
+        placeholder "$ms" && ms=''
+        case "$mtype_code" in
+          20) mtype='DDR' ;;
+          21) mtype='DDR2' ;;
+          24) mtype='DDR3' ;;
+          26) mtype='DDR4' ;;
+          30) mtype='LPDDR4' ;;
+          34) mtype='DDR5' ;;
+          35) mtype='LPDDR5' ;;
+        esac
+        case "$mform_code" in
+          8) mform='DIMM' ;;
+          12) mform='SODIMM' ;;
+        esac
+        [[ $mspeed =~ ^[0-9]+$ ]] && [ "$mspeed" -gt 0 ] || mspeed=''
+        add_item "$(obj kind memory vendor "$mv" model "$mp" serial "$ms" 'sizeBytes#' "$mbytes" memoryType "$mtype" 'speedMTs#' "$mspeed" formFactor "$mform" slot "$mloc" raw "$(raw bank "$mbank")")"
+        ;;
+      DISK)
+        local dm ds dbytes diface dmedia ddev dpnp iface='' drem='false'
+        dm=$(trim "$f1") ds=$(trim "$f2") dbytes=$f3 diface=$(trim "$f4") dmedia=$(trim "$f5") ddev=$(trim "$f6") dpnp=$(trim "$f7")
+        [[ $dbytes =~ ^[0-9]+$ ]] && [ "$dbytes" -gt 0 ] || continue
+        case "${dm,,}" in *'virtual disk'* | *'msft virtual'*) continue ;; esac
+        placeholder "$ds" && ds=''
+        case "${dpnp,,} ${dm,,}" in
+          *nvme*) iface='nvme' ;;
+          *)
+            case "${diface,,}" in
+              *usb*) iface='usb'; drem='true' ;;
+              *ide* | *sata* | *scsi*) iface='sata' ;;
+            esac
+            ;;
+        esac
+        case "${dmedia,,}" in *removable*) drem='true' ;; esac
+        storage_total_bytes=$((storage_total_bytes + dbytes))
+        storage_drive_count=$((storage_drive_count + 1))
+        add_item "$(obj kind drive model "$dm" serial "$ds" 'sizeBytes#' "$dbytes" interface "$iface" 'removable?' "$drem" raw "$(raw name "$ddev" interfaceType "$diface")")"
+        ;;
+      GPU)
+        local gv gm gram gpnp
+        gv=$(trim "$f1") gm=$(trim "$f2") gram=$f3 gpnp=$(trim "$f4")
+        [ -n "$gm" ] || continue
+        case "${gv,,} ${gm,,}" in
+          *bochs* | *cirrus* | *qxl* | *virtio* | *'vmware svga'* | *'microsoft basic'* | *'remote display'* | *virtual* | *parsec* | *citrix*) continue ;;
+        esac
+        if [ $have_nvidia_gpu -eq 1 ]; then
+          case "${gv,,} ${gm,,}" in *nvidia*) continue ;; esac
+        fi
+        [[ $gram =~ ^[0-9]+$ ]] && [ "$gram" -gt 0 ] || gram=''
+        add_item "$(obj kind gpu vendor "$gv" model "$gm" 'vramBytes#' "$gram" bus 'pci' raw "$(raw pnp "$gpnp")")"
+        ;;
+      NIC)
+        local nv nm nmac nconn npnp nbus='pci' nonboard='true'
+        nv=$(trim "$f1") nm=$(trim "$f2") nmac=$(trim "${f3,,}") nconn=$(trim "$f4") npnp=$(trim "$f5")
+        [ -n "$nm" ] || continue
+        case "${nm,,} ${npnp,,}" in
+          *hyper-v* | *virtual* | *'wan miniport'* | *loopback* | *wsl* | *bluetooth* | *'root\\'* | *'root/'*) continue ;;
+        esac
+        case "${npnp,,}" in usb*) nbus='usb'; nonboard='false' ;; esac
+        add_item "$(obj kind nic vendor "$nv" model "$nm" serial "$nmac" bus "$nbus" 'onboard?' "$nonboard" raw "$(raw interface "$nconn")")"
+        ;;
+    esac
+  done <<<"$ps_out"
+
+  if [ -n "$win_cpu_model" ]; then
+    cpu_summary_json=$(obj model "$win_cpu_model" 'physicalCores#' "$win_cpu_phys" 'logicalCores#' "$win_cpu_log" 'maxMhz#' "$win_cpu_mhz")
+  fi
+  if [ "$win_mem_sum" -gt 0 ]; then
+    mem_total_bytes=$win_mem_sum
+  elif [ -n "$win_sys_mem" ]; then
+    mem_total_bytes=$win_sys_mem
+  fi
+  [ -n "$win_host_model" ] && host_model=$win_host_model
+  virtual_bool=false
+  virtual_type='bare-metal'
+  log "collected Windows host hardware via WSL interop ($win_ps)"
+  return 0
+}
+
+if [ -n "$win_ps" ]; then
+  if collect_windows_via_wsl; then
+    win_collected=1
+  else
+    note "Windows host interop ($win_ps) returned no data; falling back to WSL2 guest telemetry"
+  fi
+fi
+
+if [ $win_collected -eq 0 ]; then
 # --- system ----------------------------------------------------------------------------------
 sys_mem_bytes=''
 if [ -n "$syno_model" ]; then
@@ -870,6 +1111,7 @@ if [ -d "$R/proc/device-tree/hat" ]; then
     add_item "$(obj kind hat vendor "$hat_vendor" model "$hat_product" serial "$(rd /proc/device-tree/hat/uuid)" raw "$(raw product_id "$(rd /proc/device-tree/hat/product_id)" product_ver "$(rd /proc/device-tree/hat/product_ver)")")"
   fi
 fi
+fi # win_collected -eq 0
 
 # --- summaries & output -----------------------------------------------------------------------------
 mem_summary_json=''

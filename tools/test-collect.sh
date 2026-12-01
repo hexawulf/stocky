@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Author:      0xWulf
-# Description: Tests for tools/stocky-collect.sh v2.0.0 and tools/stocky-fleet-pull.sh
+# Description: Tests for tools/stocky-collect.sh v2.1.0 and tools/stocky-fleet-pull.sh
 #              without touching any real machine: builds fake /sys, /proc and /etc
 #              trees for a Pi 5 with NVMe, an x86 desktop, a KVM cloud VPS, a Synology
 #              DSM NAS, a WSL2 host, an NVIDIA GPU workstation, a host with a SMART
@@ -379,6 +379,35 @@ make_wsl2() {
   printf 'NAME="sdc" MODEL="Virtual Disk" VENDOR="Msft" SERIAL="" SIZE="274877906944" TRAN="" ROTA="0" TYPE="disk" RM="0" WWN=""\n' >"$F/cmd/lsblk"
 }
 
+make_wsl2_winhost() {
+  local F=$1 sep=$'\037'
+  make_wsl2 "$F"
+  put "$F/root/proc/sys/kernel/hostname" 'win-workstation\n'
+  put "$F/cmd/nvidia-smi" 'NVIDIA GeForce RTX 4070, GPU-2b3c4d5e-6f7a-8b9c-0d1e-2f3a4b5c6d7e, 12282, 00000000:0B:00.0\n'
+  cat >"$F/cmd/fake-pwsh" <<EOF
+#!/usr/bin/env bash
+printf 'OS${sep}Microsoft Windows 11 Pro${sep}10.0.26200${sep}26200${sep}43200${sep}8589934592\n'
+printf 'SYS${sep}To Be Filled By O.E.M.${sep}To Be Filled By O.E.M.${sep}To Be Filled By O.E.M.${sep}68635000000\n'
+printf 'BOARD${sep}ASUSTeK COMPUTER INC.${sep}ROG STRIX B550-F GAMING${sep}MB-SN-001122${sep}Rev X.0x\n'
+printf 'CPU${sep}AuthenticAMD${sep}AMD Ryzen 7 5700X3D 8-Core Processor${sep}8${sep}16${sep}3000\n'
+printf 'MEM${sep}Corsair${sep}CMK64GX4M2E3200C16${sep}00000001${sep}34359738368${sep}26${sep}3200${sep}8${sep}DIMM_A2${sep}P0 CHANNEL A\n'
+printf 'MEM${sep}Corsair${sep}CMK64GX4M2E3200C16${sep}00000002${sep}34359738368${sep}26${sep}3200${sep}8${sep}DIMM_B2${sep}P0 CHANNEL B\n'
+printf 'DISK${sep}Samsung SSD 980 PRO 1TB${sep}S5GXNX0R100001${sep}1000204886016${sep}SCSI${sep}Fixed hard disk media${sep}\\\\\\\\.\\\\PHYSICALDRIVE0${sep}SCSI\\\\DISK&VEN_NVME&PROD_SAMSUNG_SSD_980\n'
+printf 'DISK${sep}Crucial MX500 2TB${sep}2142E5D00002${sep}2000398934016${sep}IDE${sep}Fixed hard disk media${sep}\\\\\\\\.\\\\PHYSICALDRIVE1${sep}SCSI\\\\DISK&VEN_CT2000MX500SSD1\n'
+printf 'DISK${sep}Msft Virtual Disk${sep}${sep}1099511627776${sep}SCSI${sep}Fixed hard disk media${sep}\\\\\\\\.\\\\PHYSICALDRIVE2${sep}SCSI\\\\DISK&VEN_MSFT&PROD_VIRTUAL_DISK\n'
+printf 'GPU${sep}NVIDIA${sep}NVIDIA GeForce RTX 4070${sep}4293918720${sep}PCI\\\\VEN_10DE&DEV_2786\n'
+printf 'GPU${sep}Microsoft${sep}Microsoft Basic Display Adapter${sep}0${sep}ROOT\\\\BASICDISPLAY\n'
+printf 'NIC${sep}Realtek${sep}Realtek PCIe 2.5GbE Family Controller${sep}AA:BB:CC:DD:EE:01${sep}Ethernet${sep}PCI\\\\VEN_10EC&DEV_8125\n'
+printf 'NIC${sep}Microsoft${sep}Hyper-V Virtual Ethernet Adapter${sep}00:15:5D:00:00:01${sep}vEthernet (WSL)${sep}ROOT\\\\VMS_MP\n'
+EOF
+  chmod +x "$F/cmd/fake-pwsh"
+  cat >"$F/cmd/fail-pwsh" <<'EOF'
+#!/usr/bin/env bash
+exit 1
+EOF
+  chmod +x "$F/cmd/fail-pwsh"
+}
+
 make_nvidia_workstation() {
   local F=$1
   make_x86 "$F"
@@ -417,7 +446,7 @@ if command -v shellcheck >/dev/null; then
 else
   echo 'shellcheck not installed: skipped'
 fi
-check '--version' 'stocky-collect 2.0.0' "$("$COLLECT" --version)"
+check '--version' 'stocky-collect 2.1.0' "$("$COLLECT" --version)"
 rc=0; "$COLLECT" --bogus >/dev/null 2>&1 || rc=$?
 check 'unknown option exits 2' 2 "$rc"
 rc=0; "$COLLECT" --token secret >/dev/null 2>&1 || rc=$?
@@ -491,6 +520,24 @@ run wsl2
 check 'WSL2 collected cleanly (exit 0)' 0 "$(cat "$work/wsl2.rc")"
 check 'WSL2 virtual=true, virtualType=wsl' '[true,"wsl","dev-wsl2"]' "$(q "$work/wsl2.json" '[j.host.virtual, j.host.virtualType, j.host.hostname]')"
 
+make_wsl2_winhost "$work/wsl2_win"
+STOCKY_WIN_PS="$work/wsl2_win/cmd/fake-pwsh" run wsl2_win
+check 'WSL2 + Windows host interop exit 0' 0 "$(cat "$work/wsl2_win.rc")"
+check 'WSL2 + Windows host: bare-metal, Windows OS (WSL2), 64 GiB RAM, board model' \
+  '[false,"bare-metal","Windows 11 Pro (WSL2)","10.0.26200",68719476736,"ASUSTeK COMPUTER INC. ROG STRIX B550-F GAMING"]' \
+  "$(q "$work/wsl2_win.json" '[j.host.virtual, j.host.virtualType, j.host.os.name, j.host.os.version, j.host.memorySummary.totalBytes, j.host.model]')"
+check 'WSL2 + Windows host: 2 DDR4 DIMMs, 2 physical drives (virtual disk skipped), 1 deduped NVIDIA GPU, 1 physical NIC' \
+  '[2,"DDR4",3200,2,"nvme",1,12878610432,1,"aa:bb:cc:dd:ee:01"]' \
+  "$(q "$work/wsl2_win.json" '(() => { const mems = j.items.filter(i => i.kind === "memory"); const drives = j.items.filter(i => i.kind === "drive"); const gpus = j.items.filter(i => i.kind === "gpu"); const nics = j.items.filter(i => i.kind === "nic"); return [mems.length, mems[0].memoryType, mems[0].speedMTs, drives.length, drives[0].interface, gpus.length, gpus[0].vramBytes, nics.length, nics[0].serial]; })()')"
+make_wsl2_winhost "$work/wsl2_guest"
+STOCKY_WIN_PS="$work/wsl2_guest/cmd/fake-pwsh" run wsl2_guest --wsl-guest
+check '--wsl-guest skips Windows interop and stays WSL2 guest' '[true,"wsl","Ubuntu",16777216000]' \
+  "$(q "$work/wsl2_guest.json" '[j.host.virtual, j.host.virtualType, j.host.os.name, j.host.memorySummary.totalBytes]')"
+make_wsl2_winhost "$work/wsl2_fallback"
+STOCKY_WIN_PS="$work/wsl2_fallback/cmd/fail-pwsh" run wsl2_fallback
+check 'WSL2 interop failure falls back to WSL2 guest with warning' '[true,"wsl",1]' \
+  "$(q "$work/wsl2_fallback.json" '[j.host.virtual, j.host.virtualType, j.warnings.filter(w => /falling back to WSL2/.test(w)).length]')"
+
 make_nvidia_workstation "$work/nvidia"
 run nvidia
 check 'NVIDIA workstation exit 0' 0 "$(cat "$work/nvidia.rc")"
@@ -560,8 +607,8 @@ for bad_target in '-oProxyCommand=evil host' 'host;touch /tmp/pwned' 'host$(id)'
 done
 
 echo '# schema (docs/discovery-schema.json)'
-if node "$ROOT/scripts/validate-schema.mjs" "$work/pi5.json" "$work/x86.json" "$work/kvm.json" "$work/synology.json" "$work/wsl2.json" "$work/nvidia.json" "$work/smartwarn.json" "$work/hostile.json" "$work/out.json" >"$work/schema.out"; then
-  ok 'collector output validates across all 8 machine profiles'
+if node "$ROOT/scripts/validate-schema.mjs" "$work/pi5.json" "$work/x86.json" "$work/kvm.json" "$work/synology.json" "$work/wsl2.json" "$work/wsl2_win.json" "$work/nvidia.json" "$work/smartwarn.json" "$work/hostile.json" "$work/out.json" >"$work/schema.out"; then
+  ok 'collector output validates across all 9 machine profiles'
 else
   bad 'collector output validates' "$(cat "$work/schema.out")"
 fi
@@ -569,7 +616,7 @@ fi
 if [ "$write_fixtures" -eq 1 ]; then
   mkdir -p "$FIX"
   run x86
-  for pair in pi5:pi5-nvme x86:x86-desktop kvm:kvm-vps synology:synology-nas wsl2:wsl2-host nvidia:nvidia-workstation smartwarn:smart-warning hostile:hostile-strings; do
+  for pair in pi5:pi5-nvme x86:x86-desktop kvm:kvm-vps synology:synology-nas wsl2:wsl2-host wsl2_win:wsl2-windows-host nvidia:nvidia-workstation smartwarn:smart-warning hostile:hostile-strings; do
     src=${pair%%:*} dst=${pair##*:}
     sed -E 's/"collectedAt": "[^"]*"/"collectedAt": "2026-10-05T09:00:00+08:00"/' "$work/$src.json" >"$FIX/$dst.json"
     echo "wrote $FIX/$dst.json"

@@ -1,6 +1,6 @@
 {
   "schema": "stocky.discovery/2",
-  "collector": "stocky-collect 2.0.0",
+  "collector": "stocky-collect 2.1.0",
   "collectedAt": "2026-10-05T09:00:00+08:00",
   "host": {"hostname": "smart-warn-host", "machineIdHash": "sha256:4ba68aa8767bde72e8c798ee82d1275291cea73e72ad74d35ecf48e41386eb82", "platform": "x86_64", "virtual": false, "virtualType": "bare-metal", "model": "LENOVO ThinkCentre M70q", "os": {"name": "Ubuntu", "version": "24.04", "kernel": "6.8.0-45-generic"}, "uptimeSeconds": 172800, "cpuSummary": {"model": "Intel(R) Core(TM) i5-10500T CPU @ 2.30GHz", "physicalCores": 6, "logicalCores": 12, "maxMhz": 3800}, "memorySummary": {"totalBytes": 25769803776, "swapBytes": 4294967296, "zramBytes": 0}, "storageSummary": {"totalBytes": 3500711682048, "driveCount": 3}, "smartSummary": {"status": "warn", "maxTempC": 72, "unhealthyDrives": ["nvme0n1 (WDC WDS100T2B0C-00PXH0): high temp 72C", "nvme0n1 (WDC WDS100T2B0C-00PXH0): wear 95%"]}},
   "items": [

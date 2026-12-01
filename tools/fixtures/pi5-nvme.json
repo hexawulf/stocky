@@ -1,6 +1,6 @@
 {
   "schema": "stocky.discovery/2",
-  "collector": "stocky-collect 2.0.0",
+  "collector": "stocky-collect 2.1.0",
   "collectedAt": "2026-10-05T09:00:00+08:00",
   "host": {"hostname": "pi-test", "machineIdHash": "sha256:3eb1bd439947eb762998e566ccc2e099c791118b2f40579cc4f7da2b5061b7f9", "platform": "aarch64", "virtual": false, "virtualType": "bare-metal", "model": "Raspberry Pi 5 Model B Rev 1.0", "os": {"name": "Ubuntu", "version": "26.04", "kernel": "6.6.51+rpt-rpi-2712"}, "uptimeSeconds": 86400, "cpuSummary": {"model": "Cortex-A76", "physicalCores": 4, "logicalCores": 4, "maxMhz": 2400}, "memorySummary": {"totalBytes": 8589934592, "swapBytes": 0, "zramBytes": 2147483648}, "storageSummary": {"totalBytes": 1128070340608, "driveCount": 2}, "smartSummary": {"status": "unknown", "unhealthyDrives": []}},
   "items": [
