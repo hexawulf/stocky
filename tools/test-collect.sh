@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Author:      0xWulf
-# Description: Tests for tools/stocky-collect.sh v2.1.0 and tools/stocky-fleet-pull.sh
+# Description: Tests for tools/stocky-collect.sh v2.2.0 and tools/stocky-fleet-pull.sh
 #              without touching any real machine: builds fake /sys, /proc and /etc
 #              trees for a Pi 5 with NVMe, an x86 desktop, a KVM cloud VPS, a Synology
 #              DSM NAS, a WSL2 host, an NVIDIA GPU workstation, a host with a SMART
@@ -93,6 +93,30 @@ stub sudo <<'EOF'
 [ "${1:-}" = -n ] && shift
 [ -e "$FAKE/cmd/sudo-denied" ] && { echo 'sudo: a password is required' >&2; exit 1; }
 exec "$@"
+EOF
+stub scutil <<'EOF'
+[ -r "$FAKE/cmd/scutil" ] && cat "$FAKE/cmd/scutil" || exit 1
+EOF
+stub sw_vers <<'EOF'
+case "${1:-}" in
+  -productName) [ -r "$FAKE/cmd/sw_vers-name" ] && cat "$FAKE/cmd/sw_vers-name" ;;
+  -productVersion) [ -r "$FAKE/cmd/sw_vers-ver" ] && cat "$FAKE/cmd/sw_vers-ver" ;;
+  -buildVersion) [ -r "$FAKE/cmd/sw_vers-build" ] && cat "$FAKE/cmd/sw_vers-build" ;;
+esac
+EOF
+stub sysctl <<'EOF'
+[ "${1:-}" = -n ] && shift
+f="$FAKE/cmd/sysctl-${1:-}"
+[ -r "$f" ] && cat "$f" || exit 1
+EOF
+stub system_profiler <<'EOF'
+for t in "$@"; do
+  f="$FAKE/cmd/sp-$t"
+  [ -r "$f" ] && cat "$f"
+done
+EOF
+stub networksetup <<'EOF'
+[ -r "$FAKE/cmd/networksetup" ] && cat "$FAKE/cmd/networksetup" || exit 1
 EOF
 export PATH="$BIN:$PATH"
 
@@ -408,6 +432,101 @@ EOF
   chmod +x "$F/cmd/fail-pwsh"
 }
 
+make_macos() {
+  local F=$1 boot_ts
+  mkdir -p "$F/cmd" "$F/root"
+  boot_ts=$(($(date +%s) - 3600))
+  put "$F/cmd/arch" 'x86_64\n'
+  put "$F/cmd/scutil" 'dev-macbook\n'
+  put "$F/cmd/sw_vers-name" 'macOS\n'
+  put "$F/cmd/sw_vers-ver" '15.4.1\n'
+  put "$F/cmd/sw_vers-build" '24E263\n'
+  put "$F/cmd/sysctl-kern.boottime" "{ sec = ${boot_ts}, usec = 123456 } Tue Oct  5 08:00:00 2026\n"
+  put "$F/cmd/sysctl-vm.swapusage" 'total = 1024.00M  used = 128.00M  free = 896.00M  (encrypted)\n'
+  put "$F/cmd/sysctl-hw.memsize" '17179869184\n'
+  put "$F/cmd/sysctl-hw.model" 'MacBookPro16,2\n'
+  put "$F/cmd/sysctl-machdep.cpu.brand_string" 'Intel(R) Core(TM) i5-1038NG7 CPU @ 2.00GHz\n'
+  put "$F/cmd/sysctl-hw.physicalcpu" '4\n'
+  put "$F/cmd/sysctl-hw.logicalcpu" '8\n'
+  put "$F/cmd/sysctl-hw.cpufrequency_max" '2000000000\n'
+  cat >"$F/cmd/sp-SPHardwareDataType" <<'EOF'
+Hardware:
+
+    Hardware Overview:
+
+      Model Name: MacBook Pro
+      Model Identifier: MacBookPro16,2
+      Processor Name: Quad-Core Intel Core i5
+      Serial Number (system): C02TEST00001
+      Hardware UUID: 11112222-3333-4444-5555-666677778888
+EOF
+  cat >"$F/cmd/sp-SPMemoryDataType" <<'EOF'
+Memory:
+
+    Memory Slots:
+
+        BANK 0/ChannelA-DIMM0:
+
+          Size: 8 GB
+          Type: LPDDR4X
+          Speed: 3733 MHz
+          Manufacturer: Samsung
+          Part Number: K4UBE3D4AA-MGCL
+          Serial Number: -
+
+        BANK 2/ChannelB-DIMM0:
+
+          Size: 8 GB
+          Type: LPDDR4X
+          Speed: 3733 MHz
+          Manufacturer: Samsung
+          Part Number: K4UBE3D4AA-MGCL
+          Serial Number: -
+EOF
+  cat >"$F/cmd/sp-SPNVMeDataType" <<'EOF'
+NVMExpress:
+
+    Apple SSD Controller:
+
+        APPLE SSD AP0512N:
+
+          Capacity: 500.28 GB (500,277,792,768 bytes)
+          Model: APPLE SSD AP0512N
+          Serial Number: C02SSD000001
+          BSD Name: disk0
+          Removable Media: No
+          S.M.A.R.T. status: Verified
+          Volumes:
+            Macintosh HD:
+              Capacity: 499.96 GB (499,963,174,912 bytes)
+              BSD Name: disk0s2
+EOF
+  cat >"$F/cmd/sp-SPDisplaysDataType" <<'EOF'
+Graphics/Displays:
+
+    Intel Iris Plus Graphics:
+
+      Chipset Model: Intel Iris Plus Graphics
+      Bus: Built-In
+      VRAM (Dynamic, Max): 1536 MB
+      Vendor: Intel
+EOF
+  cat >"$F/cmd/networksetup" <<'EOF'
+
+Hardware Port: Thunderbolt Bridge
+Device: bridge0
+Ethernet Address: a6:4e:0c:00:00:01
+
+Hardware Port: Wi-Fi
+Device: en0
+Ethernet Address: aa:bb:cc:11:22:33
+
+Hardware Port: Thunderbolt 1
+Device: en1
+Ethernet Address: a6:4e:0c:00:00:02
+EOF
+}
+
 make_nvidia_workstation() {
   local F=$1
   make_x86 "$F"
@@ -446,7 +565,7 @@ if command -v shellcheck >/dev/null; then
 else
   echo 'shellcheck not installed: skipped'
 fi
-check '--version' 'stocky-collect 2.1.0' "$("$COLLECT" --version)"
+check '--version' 'stocky-collect 2.2.0' "$("$COLLECT" --version)"
 rc=0; "$COLLECT" --bogus >/dev/null 2>&1 || rc=$?
 check 'unknown option exits 2' 2 "$rc"
 rc=0; "$COLLECT" --token secret >/dev/null 2>&1 || rc=$?
@@ -538,6 +657,18 @@ STOCKY_WIN_PS="$work/wsl2_fallback/cmd/fail-pwsh" run wsl2_fallback
 check 'WSL2 interop failure falls back to WSL2 guest with warning' '[true,"wsl",1]' \
   "$(q "$work/wsl2_fallback.json" '[j.host.virtual, j.host.virtualType, j.warnings.filter(w => /falling back to WSL2/.test(w)).length]')"
 
+make_macos "$work/macos"
+STOCKY_COLLECT_OS=Darwin run macos
+check 'macOS collected cleanly (exit 0)' 0 "$(cat "$work/macos.rc")"
+check 'macOS: bare-metal, Apple MacBook Pro, macOS OS, 16 GiB RAM, SMART ok' \
+  '[false,"bare-metal","dev-macbook","Apple MacBook Pro (MacBookPro16,2)","macOS",17179869184,1073741824,"ok"]' \
+  "$(q "$work/macos.json" '[j.host.virtual, j.host.virtualType, j.host.hostname, j.host.model, j.host.os.name, j.host.memorySummary.totalBytes, j.host.memorySummary.swapBytes, j.host.smartSummary.status]')"
+check 'macOS: uptime parsed from sec= (not usec=)' 'true' \
+  "$(q "$work/macos.json" 'j.host.uptimeSeconds >= 3500 && j.host.uptimeSeconds <= 3700')"
+check 'macOS: 2 LPDDR4X modules, 1 NVMe drive (PASSED), 1 GPU, 1 Wi-Fi NIC (Thunderbolt virtuals filtered)' \
+  '[2,"LPDDR4X",3733,1,"nvme","PASSED",1,1610612736,1,"aa:bb:cc:11:22:33"]' \
+  "$(q "$work/macos.json" '(() => { const mems = j.items.filter(i => i.kind === "memory"); const drives = j.items.filter(i => i.kind === "drive"); const gpus = j.items.filter(i => i.kind === "gpu"); const nics = j.items.filter(i => i.kind === "nic"); return [mems.length, mems[0].memoryType, mems[0].speedMTs, drives.length, drives[0].interface, drives[0].smartStatus, gpus.length, gpus[0].vramBytes, nics.length, nics[0].serial]; })()')"
+
 make_nvidia_workstation "$work/nvidia"
 run nvidia
 check 'NVIDIA workstation exit 0' 0 "$(cat "$work/nvidia.rc")"
@@ -607,8 +738,8 @@ for bad_target in '-oProxyCommand=evil host' 'host;touch /tmp/pwned' 'host$(id)'
 done
 
 echo '# schema (docs/discovery-schema.json)'
-if node "$ROOT/scripts/validate-schema.mjs" "$work/pi5.json" "$work/x86.json" "$work/kvm.json" "$work/synology.json" "$work/wsl2.json" "$work/wsl2_win.json" "$work/nvidia.json" "$work/smartwarn.json" "$work/hostile.json" "$work/out.json" >"$work/schema.out"; then
-  ok 'collector output validates across all 9 machine profiles'
+if node "$ROOT/scripts/validate-schema.mjs" "$work/pi5.json" "$work/x86.json" "$work/kvm.json" "$work/synology.json" "$work/wsl2.json" "$work/wsl2_win.json" "$work/macos.json" "$work/nvidia.json" "$work/smartwarn.json" "$work/hostile.json" "$work/out.json" >"$work/schema.out"; then
+  ok 'collector output validates across all 10 machine profiles'
 else
   bad 'collector output validates' "$(cat "$work/schema.out")"
 fi
@@ -616,7 +747,7 @@ fi
 if [ "$write_fixtures" -eq 1 ]; then
   mkdir -p "$FIX"
   run x86
-  for pair in pi5:pi5-nvme x86:x86-desktop kvm:kvm-vps synology:synology-nas wsl2:wsl2-host wsl2_win:wsl2-windows-host nvidia:nvidia-workstation smartwarn:smart-warning hostile:hostile-strings; do
+  for pair in pi5:pi5-nvme x86:x86-desktop kvm:kvm-vps synology:synology-nas wsl2:wsl2-host wsl2_win:wsl2-windows-host macos:macos-macbook nvidia:nvidia-workstation smartwarn:smart-warning hostile:hostile-strings; do
     src=${pair%%:*} dst=${pair##*:}
     sed -E 's/"collectedAt": "[^"]*"/"collectedAt": "2026-10-05T09:00:00+08:00"/' "$work/$src.json" >"$FIX/$dst.json"
     echo "wrote $FIX/$dst.json"

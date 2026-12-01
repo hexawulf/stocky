@@ -5,6 +5,13 @@ All notable changes to Stocky. The format follows
 [Semantic Versioning](https://semver.org/). Docker images are published as
 `0xwulf/stocky:<version>`, `:<major>.<minor>` and `:latest`.
 
+## [1.3.2] - 2026-12-01
+
+### Added
+
+- **macOS hardware discovery (`tools/stocky-collect.sh` v2.2.0):** supports Apple Mac / MacBook hosts (Intel and Apple Silicon) natively on stock macOS `/bin/bash` 3.2 with zero `sudo` or extra packages, collecting model & serial, hashed Hardware UUID, macOS version/build/kernel, uptime, CPU (cores/threads/max MHz), memory total & per-slot LPDDR/DIMM modules, NVMe/SATA drives with SMART status, GPUs, and physical NICs (filtering virtual Thunderbolt bridge/port interfaces).
+- **Collector test profile & fixture:** added `macos-macbook.json` and regression tests in `tools/test-collect.sh`.
+
 ## [1.3.1] - 2026-12-01
 
 ### Added

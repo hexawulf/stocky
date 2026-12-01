@@ -1,6 +1,6 @@
 {
   "schema": "stocky.discovery/2",
-  "collector": "stocky-collect 2.1.0",
+  "collector": "stocky-collect 2.2.0",
   "collectedAt": "2026-10-05T09:00:00+08:00",
   "host": {"hostname": "win-workstation", "machineIdHash": "sha256:ffdcea206a98c2bc39251f8a25e5c342eaee006309536434b23a2270bded60f4", "platform": "x86_64", "virtual": false, "virtualType": "bare-metal", "model": "ASUSTeK COMPUTER INC. ROG STRIX B550-F GAMING", "os": {"name": "Windows 11 Pro (WSL2)", "version": "10.0.26200", "kernel": "5.15.167.4-microsoft-standard-WSL2"}, "uptimeSeconds": 43200, "cpuSummary": {"model": "AMD Ryzen 7 5700X3D 8-Core Processor", "physicalCores": 8, "logicalCores": 16, "maxMhz": 3000}, "memorySummary": {"totalBytes": 68719476736, "swapBytes": 8589934592, "zramBytes": 0}, "storageSummary": {"totalBytes": 3000603820032, "driveCount": 2}, "smartSummary": {"status": "unknown", "unhealthyDrives": []}},
   "items": [

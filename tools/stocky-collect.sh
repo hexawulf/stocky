@@ -5,9 +5,10 @@
 #              Prints JSON (schema stocky.discovery/2, docs/discovery-schema.json)
 #              to stdout, -o FILE, or pushes directly via --push BASE_URL.
 #              Supports bare-metal Linux, SBCs (Raspberry Pi), KVM/cloud VPSes,
-#              Synology DSM NASes, and WSL2 (automatically queries the Windows
-#              host via WSL interop when available; --wsl-guest forces WSL-only
-#              telemetry; --physical-only restores v1 VM refusal).
+#              Synology DSM NASes, macOS (Intel and Apple Silicon), and WSL2
+#              (automatically queries the Windows host via WSL interop when
+#              available; --wsl-guest forces WSL-only telemetry; --physical-only
+#              restores v1 VM refusal).
 #              Writes nothing but the JSON and its log
 #              (~/logs/stocky-collect_YYYYMMDD_HHMMSS.log). Needs no extra
 #              packages; uses smartctl, lspci, lsusb and nvidia-smi only if present.
@@ -21,7 +22,7 @@
 # Modified:    2026-12-01
 set -euo pipefail
 
-VERSION=2.1.0
+VERSION=2.2.0
 SCHEMA=stocky.discovery/2
 MAX_ITEMS=200
 
@@ -172,9 +173,22 @@ trim() {
   v=${v#"${v%%[![:space:]]*}"}
   printf '%s' "${v%"${v##*[![:space:]]}"}"
 }
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+sha256_str() {
+  if have sha256sum; then
+    printf '%s' "$1" | sha256sum | cut -d' ' -f1
+  elif have shasum; then
+    printf '%s' "$1" | shasum -a 256 | cut -d' ' -f1
+  fi
+}
+iso_now() {
+  local d
+  d=$(date +%Y-%m-%dT%H:%M:%S%z)
+  printf '%s:%s' "${d%??}" "${d#"${d%??}"}"
+}
 placeholder() {
-  case "${1,,}" in
-    '' | 'to be filled by o.e.m.' | 'default string' | 'not specified' | 'not available' | \
+  case "$(lower "$1")" in
+    '' | '-' | 'to be filled by o.e.m.' | 'default string' | 'not specified' | 'not available' | \
       'system serial number' | 'none' | 'unknown' | '0' | '00000000' | '0123456789' | \
       'serial number' | 'base board serial number' | 'n/a' | 'no asset tag' | \
       'system product name' | 'system manufacturer' | 'o.e.m.' | 'oem' | 'sernum'*) return 0 ;;
@@ -281,10 +295,273 @@ why_no_root() {
 }
 
 # --- environment & virtualization classification ------------------------------------------
+host_os=${STOCKY_COLLECT_OS:-$(uname -s)}
+platform=$(uname -m)
 virt_label=''
 virtual_bool=false
 virtual_type='bare-metal'
+macos_collected=0
 
+hostname=''
+mid=''
+host_model=''
+os_name=''
+os_version=''
+kernel_ver=''
+os_json=''
+uptime_sec=''
+cpu_summary_json=''
+mem_total_bytes=''
+swap_total_bytes=''
+zram_total_bytes=0
+storage_total_bytes=0
+storage_drive_count=0
+smart_overall='unknown'
+smart_max_temp=''
+unhealthy_drives=()
+
+collect_macos() {
+  local sw_name='' sw_ver='' sw_build='' boot_line='' boot_sec='' now_sec=''
+  local swap_line='' swap_num='' swap_unit=''
+  local hw_out='' hw_model_name='' hw_model_id='' hw_serial='' hw_uuid=''
+  local cpu_model='' cpu_vendor='' phys_cores='' logical='' cpu_hz='' max_mhz=''
+  local mem_out='' disk_out='' gpu_out='' net_out=''
+
+  if have scutil; then
+    hostname=$(scutil --get LocalHostName 2>/dev/null || true)
+  fi
+  [ -n "$hostname" ] || hostname=$(hostname -s 2>/dev/null || hostname 2>/dev/null || true)
+
+  if have sw_vers; then
+    sw_name=$(sw_vers -productName 2>/dev/null || true)
+    sw_ver=$(sw_vers -productVersion 2>/dev/null || true)
+    sw_build=$(sw_vers -buildVersion 2>/dev/null || true)
+  fi
+  os_name=${sw_name:-macOS}
+  os_version="${sw_ver}${sw_build:+ ($sw_build)}"
+  kernel_ver=$(uname -r 2>/dev/null || true)
+  os_json=$(obj name "$os_name" version "$os_version" kernel "$kernel_ver")
+
+  if have sysctl; then
+    boot_line=$(sysctl -n kern.boottime 2>/dev/null || true)
+    boot_sec=$(printf '%s\n' "$boot_line" | sed -n 's/.*[[:space:]]sec = \([0-9]*\).*/\1/p' | head -n 1)
+    now_sec=$(date +%s)
+    if [[ $boot_sec =~ ^[0-9]+$ ]] && [ "$now_sec" -ge "$boot_sec" ]; then
+      uptime_sec=$((now_sec - boot_sec))
+    fi
+    swap_line=$(sysctl -n vm.swapusage 2>/dev/null || true)
+    swap_num=$(printf '%s\n' "$swap_line" | sed -n 's/.*total = \([0-9]*\)\.[0-9]*\([MG]\).*/\1/p' | head -n 1)
+    swap_unit=$(printf '%s\n' "$swap_line" | sed -n 's/.*total = [0-9]*\.[0-9]*\([MG]\).*/\1/p' | head -n 1)
+    if [[ $swap_num =~ ^[0-9]+$ ]]; then
+      case "$swap_unit" in
+        G) swap_total_bytes=$((swap_num * 1073741824)) ;;
+        M) swap_total_bytes=$((swap_num * 1048576)) ;;
+      esac
+    fi
+    mem_total_bytes=$(sysctl -n hw.memsize 2>/dev/null || true)
+    [[ $mem_total_bytes =~ ^[0-9]+$ ]] || mem_total_bytes=''
+    hw_model_id=$(sysctl -n hw.model 2>/dev/null || true)
+    cpu_model=$(sysctl -n machdep.cpu.brand_string 2>/dev/null || true)
+    phys_cores=$(sysctl -n hw.physicalcpu 2>/dev/null || true)
+    logical=$(sysctl -n hw.logicalcpu 2>/dev/null || true)
+    cpu_hz=$(sysctl -n hw.cpufrequency_max 2>/dev/null || true)
+    if [[ $cpu_hz =~ ^[0-9]+$ ]] && [ "$cpu_hz" -ge 1000000 ]; then
+      max_mhz=$((cpu_hz / 1000000))
+    fi
+  fi
+
+  if have system_profiler; then
+    hw_out=$(LC_ALL=C system_profiler SPHardwareDataType 2>/dev/null || true)
+    hw_model_name=$(printf '%s\n' "$hw_out" | sed -n 's/^[[:space:]]*Model Name:[[:space:]]*//p' | head -n 1)
+    [ -n "$hw_model_id" ] || hw_model_id=$(printf '%s\n' "$hw_out" | sed -n 's/^[[:space:]]*Model Identifier:[[:space:]]*//p' | head -n 1)
+    hw_serial=$(printf '%s\n' "$hw_out" | sed -n 's/^[[:space:]]*Serial Number (system):[[:space:]]*//p' | head -n 1)
+    hw_uuid=$(printf '%s\n' "$hw_out" | sed -n 's/^[[:space:]]*Hardware UUID:[[:space:]]*//p' | head -n 1)
+    [ -n "$cpu_model" ] || cpu_model=$(printf '%s\n' "$hw_out" | sed -n 's/^[[:space:]]*Chip:[[:space:]]*//p' | head -n 1)
+    [ -n "$cpu_model" ] || cpu_model=$(printf '%s\n' "$hw_out" | sed -n 's/^[[:space:]]*Processor Name:[[:space:]]*//p' | head -n 1)
+  fi
+
+  hw_model_name=$(trim "$hw_model_name")
+  hw_model_id=$(trim "$hw_model_id")
+  hw_serial=$(trim "$hw_serial")
+  hw_uuid=$(trim "$hw_uuid")
+  placeholder "$hw_serial" && hw_serial=''
+  if [ -n "$hw_uuid" ]; then
+    local h
+    h=$(sha256_str "$hw_uuid")
+    [ -n "$h" ] && mid="sha256:$h"
+  fi
+  if [ -n "$hw_model_name" ] && [ -n "$hw_model_id" ]; then
+    host_model="Apple $hw_model_name ($hw_model_id)"
+  elif [ -n "$hw_model_name" ]; then
+    host_model="Apple $hw_model_name"
+  elif [ -n "$hw_model_id" ]; then
+    host_model="Apple $hw_model_id"
+  else
+    host_model='Apple Mac'
+  fi
+  add_item "$(obj kind system vendor 'Apple' model "$host_model" serial "$hw_serial" raw "$(raw modelId "$hw_model_id")")"
+
+  cpu_model=$(trim "$cpu_model")
+  case "$cpu_model" in
+    *Intel*) cpu_vendor='Intel' ;;
+    *Apple*) cpu_vendor='Apple' ;;
+    *AMD*) cpu_vendor='AMD' ;;
+  esac
+  if [ -n "$cpu_model" ]; then
+    add_item "$(obj kind cpu vendor "$cpu_vendor" model "$cpu_model" raw "$(raw cores "${phys_cores:-}" architecture "$platform")")"
+    cpu_summary_json=$(obj model "$cpu_model" 'physicalCores#' "$phys_cores" 'logicalCores#' "$logical" 'maxMhz#' "$max_mhz")
+  fi
+
+  if have system_profiler; then
+    mem_out=$(LC_ALL=C system_profiler SPMemoryDataType 2>/dev/null || true)
+    while IFS=$'\037' read -r mslot msize mtype mspeed mvendor mpart mserial; do
+      [ -n "$msize" ] || continue
+      local mbytes=''
+      if [[ $msize =~ ^([0-9]+)[[:space:]]*GB ]]; then mbytes=$((BASH_REMATCH[1] * 1073741824)); fi
+      if [[ $msize =~ ^([0-9]+)[[:space:]]*MB ]]; then mbytes=$((BASH_REMATCH[1] * 1048576)); fi
+      [ -n "$mbytes" ] && [ "$mbytes" -gt 0 ] || continue
+      [[ $mspeed =~ ^([0-9]+) ]] && mspeed=${BASH_REMATCH[1]} || mspeed=''
+      placeholder "$mvendor" && mvendor=''
+      placeholder "$mpart" && mpart=''
+      placeholder "$mserial" && mserial=''
+      placeholder "$mtype" && mtype=''
+      add_item "$(obj kind memory vendor "$mvendor" model "$mpart" serial "$mserial" 'sizeBytes#' "$mbytes" memoryType "$mtype" 'speedMTs#' "$mspeed" slot "$mslot")"
+    done < <(printf '%s\n' "$mem_out" | awk '
+      function flush() {
+        if (slot != "" && size != "") {
+          printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\n", slot, size, type, speed, vendor, part, ser
+        }
+        size=type=speed=vendor=part=ser=""
+      }
+      /^[[:space:]]+(BANK|DIMM|SODIMM)[^:]*:[[:space:]]*$/ {
+        flush()
+        slot=$0; gsub(/^[[:space:]]+|:[[:space:]]*$/, "", slot)
+        next
+      }
+      slot != "" && /^[[:space:]]+Size:[[:space:]]*/ { sub(/^[[:space:]]+Size:[[:space:]]*/, ""); size=$0; next }
+      slot != "" && /^[[:space:]]+Type:[[:space:]]*/ { sub(/^[[:space:]]+Type:[[:space:]]*/, ""); type=$0; next }
+      slot != "" && /^[[:space:]]+Speed:[[:space:]]*/ { sub(/^[[:space:]]+Speed:[[:space:]]*/, ""); speed=$0; next }
+      slot != "" && /^[[:space:]]+Manufacturer:[[:space:]]*/ { sub(/^[[:space:]]+Manufacturer:[[:space:]]*/, ""); vendor=$0; next }
+      slot != "" && /^[[:space:]]+Part Number:[[:space:]]*/ { sub(/^[[:space:]]+Part Number:[[:space:]]*/, ""); part=$0; next }
+      slot != "" && /^[[:space:]]+Serial Number:[[:space:]]*/ { sub(/^[[:space:]]+Serial Number:[[:space:]]*/, ""); ser=$0; next }
+      END { flush() }')
+
+    disk_out=$(LC_ALL=C system_profiler SPNVMeDataType SPSerialATADataType 2>/dev/null || true)
+    while IFS=$'\037' read -r dmodel dserial dbytes diface dbsd drem dsmart; do
+      [ -n "$dmodel" ] || continue
+      [[ $dbytes =~ ^[0-9]+$ ]] && [ "$dbytes" -gt 0 ] || continue
+      placeholder "$dserial" && dserial=''
+      local dsmart_norm='' drem_bool='false'
+      case "$(lower "$drem")" in yes | true | 1) drem_bool='true' ;; esac
+      case "$(lower "$dsmart")" in
+        verified | passed)
+          dsmart_norm='PASSED'
+          [ "$smart_overall" = 'unknown' ] && smart_overall='ok'
+          ;;
+        failing | failed)
+          dsmart_norm='FAILED'
+          smart_overall='fail'
+          unhealthy_drives+=("$(json_str "${dbsd:-disk} ($dmodel): SMART FAILED")")
+          ;;
+      esac
+      storage_total_bytes=$((storage_total_bytes + dbytes))
+      storage_drive_count=$((storage_drive_count + 1))
+      add_item "$(obj kind drive model "$dmodel" serial "$dserial" 'sizeBytes#' "$dbytes" interface "$diface" 'removable?' "$drem_bool" smartStatus "$dsmart_norm" raw "$(raw name "$dbsd")")"
+    done < <(printf '%s\n' "$disk_out" | awk '
+      function flush() {
+        if (model != "" && bytes != "") {
+          printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\n", model, ser, bytes, iface, bsd, rem, smart
+        }
+        model=ser=bytes=bsd=rem=smart=""; in_vol=0
+      }
+      /^NVMExpress:/ { flush(); iface="nvme"; next }
+      /^SATA\/SATA Express:/ { flush(); iface="sata"; next }
+      /^[[:space:]]+Volumes:[[:space:]]*$/ { in_vol=1; next }
+      !in_vol && /^[[:space:]]+Capacity:.*\([0-9,]+ bytes\)/ {
+        if (model != "") flush()
+        s=$0; sub(/^.*\(/, "", s); sub(/ bytes\).*$/, "", s); gsub(/,/, "", s)
+        bytes=s; next
+      }
+      /^[[:space:]]+Model:[[:space:]]*/ {
+        if (in_vol) { flush() }
+        in_vol=0
+        sub(/^[[:space:]]+Model:[[:space:]]*/, ""); model=$0; next
+      }
+      !in_vol && /^[[:space:]]+Serial Number:[[:space:]]*/ { sub(/^[[:space:]]+Serial Number:[[:space:]]*/, ""); ser=$0; next }
+      !in_vol && /^[[:space:]]+BSD Name:[[:space:]]*/ { sub(/^[[:space:]]+BSD Name:[[:space:]]*/, ""); bsd=$0; next }
+      !in_vol && /^[[:space:]]+Removable Media:[[:space:]]*/ { sub(/^[[:space:]]+Removable Media:[[:space:]]*/, ""); rem=$0; next }
+      !in_vol && /^[[:space:]]+S\.M\.A\.R\.T\. status:[[:space:]]*/ { sub(/^[[:space:]]+S\.M\.A\.R\.T\. status:[[:space:]]*/, ""); smart=$0; next }
+      END { flush() }')
+
+    gpu_out=$(LC_ALL=C system_profiler SPDisplaysDataType 2>/dev/null || true)
+    while IFS=$'\037' read -r gmodel gvendor gbus gvram; do
+      [ -n "$gmodel" ] || continue
+      local gbytes='' gonboard='false' gbus_norm='pci'
+      if [[ $gvram =~ ^([0-9]+)[[:space:]]*GB ]]; then gbytes=$((BASH_REMATCH[1] * 1073741824)); fi
+      if [[ $gvram =~ ^([0-9]+)[[:space:]]*MB ]]; then gbytes=$((BASH_REMATCH[1] * 1048576)); fi
+      case "$(lower "$gbus")" in *built-in*) gonboard='true' ;; esac
+      gvendor=${gvendor%% (*}
+      gvendor=$(trim "$gvendor")
+      add_item "$(obj kind gpu vendor "$gvendor" model "$gmodel" 'vramBytes#' "$gbytes" bus "$gbus_norm" 'onboard?' "$gonboard")"
+    done < <(printf '%s\n' "$gpu_out" | awk '
+      function flush() {
+        if (model != "") {
+          printf "%s\037%s\037%s\037%s\n", model, vendor, bus, vram
+        }
+        model=vendor=bus=vram=""
+      }
+      /^[[:space:]]+Chipset Model:[[:space:]]*/ {
+        flush()
+        sub(/^[[:space:]]+Chipset Model:[[:space:]]*/, ""); model=$0; next
+      }
+      model != "" && /^[[:space:]]+Vendor:[[:space:]]*/ { sub(/^[[:space:]]+Vendor:[[:space:]]*/, ""); vendor=$0; next }
+      model != "" && /^[[:space:]]+Bus:[[:space:]]*/ { sub(/^[[:space:]]+Bus:[[:space:]]*/, ""); bus=$0; next }
+      model != "" && /^[[:space:]]+VRAM[^:]*:[[:space:]]*/ { sub(/^[[:space:]]+VRAM[^:]*:[[:space:]]*/, ""); vram=$0; next }
+      END { flush() }')
+  fi
+
+  if have networksetup; then
+    net_out=$(LC_ALL=C networksetup -listallhardwareports 2>/dev/null || true)
+    while IFS=$'\037' read -r nport ndev nmac; do
+      [ -n "$nport" ] || continue
+      nmac=$(lower "$(trim "$nmac")")
+      case "$nmac" in '' | 'n/a' | '(null)') continue ;; esac
+      case "$ndev" in bridge*) continue ;; esac
+      case "$(lower "$nport")" in *'thunderbolt bridge'* | 'thunderbolt '[0-9]*) continue ;; esac
+      local nbus='pci' nonboard='true'
+      case "$(lower "$nport")" in *usb*) nbus='usb'; nonboard='false' ;; esac
+      add_item "$(obj kind nic model "$nport" serial "$nmac" bus "$nbus" 'onboard?' "$nonboard" raw "$(raw interface "$ndev")")"
+    done < <(printf '%s\n' "$net_out" | awk '
+      function flush() {
+        if (port != "" && mac != "") {
+          printf "%s\037%s\037%s\n", port, dev, mac
+        }
+        port=dev=mac=""
+      }
+      /^Hardware Port:[[:space:]]*/ { flush(); sub(/^Hardware Port:[[:space:]]*/, ""); port=$0; next }
+      /^Device:[[:space:]]*/ { sub(/^Device:[[:space:]]*/, ""); dev=$0; next }
+      /^Ethernet Address:[[:space:]]*/ { sub(/^Ethernet Address:[[:space:]]*/, ""); mac=$0; next }
+      END { flush() }')
+  fi
+
+  log "collected macOS hardware ($host_model)"
+  return 0
+}
+
+if [ "$host_os" = 'Darwin' ]; then
+  if [ $dry -eq 1 ]; then
+    info "stocky-collect $VERSION, dry run: nothing is collected or written"
+    echo "would read: macOS hardware via sw_vers, sysctl, system_profiler, networksetup (Hardware UUID hashed)"
+    echo "would run:  sw_vers, sysctl, system_profiler, networksetup, scutil, uname"
+    echo "with sudo: nothing on this platform (macOS)"
+    echo "output:     ${out:-stdout}${push_url:+ (push to $push_url)}; log: $LOG"
+    exit 0
+  fi
+  collect_macos
+  macos_collected=1
+fi
+
+if [ $macos_collected -eq 0 ]; then
 if [ -r "$R/etc/synoinfo.conf" ] || [ -r "$R/etc.defaults/synoinfo.conf" ]; then
   virtual_bool=false
   virtual_type='nas'
@@ -1112,6 +1389,7 @@ if [ -d "$R/proc/device-tree/hat" ]; then
   fi
 fi
 fi # win_collected -eq 0
+fi # macos_collected -eq 0
 
 # --- summaries & output -----------------------------------------------------------------------------
 mem_summary_json=''
@@ -1128,9 +1406,9 @@ emit() {
   printf '{\n'
   printf '  "schema": %s,\n' "$(json_str "$SCHEMA")"
   printf '  "collector": %s,\n' "$(json_str "stocky-collect $VERSION")"
-  printf '  "collectedAt": %s,\n' "$(json_str "$(date +%Y-%m-%dT%H:%M:%S%:z)")"
+  printf '  "collectedAt": %s,\n' "$(json_str "$(iso_now)")"
   printf '  "host": %s,\n' "$(obj hostname "$hostname" machineIdHash "$mid" platform "$platform" 'virtual?' "$virtual_bool" virtualType "$virtual_type" model "$host_model" 'os@' "$os_json" 'uptimeSeconds#' "$uptime_sec" 'cpuSummary@' "$cpu_summary_json" 'memorySummary@' "$mem_summary_json" 'storageSummary@' "$storage_summary_json" 'smartSummary@' "$smart_summary_json")"
-  printf '  "items": [\n    %s\n  ],\n' "$(join $',\n    ' "${items[@]}")"
+  printf '  "items": [\n    %s\n  ],\n' "$(join $',\n    ' "${items[@]+"${items[@]}"}")"
   printf '  "skipped": [%s],\n' "$(join ', ' "${skipped[@]+"${skipped[@]}"}")"
   printf '  "warnings": [%s]\n' "$(join ', ' "${warnings[@]+"${warnings[@]}"}")"
   printf '}\n'

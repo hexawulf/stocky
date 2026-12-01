@@ -1,14 +1,16 @@
 # tools
 
-## stocky-collect.sh (v2.1.0)
+## stocky-collect.sh (v2.2.0)
 
-A read-only hardware snapshot of a Linux machine for Stocky's discovery import
+A read-only hardware snapshot of a Linux or macOS machine for Stocky's discovery import
 and automated fleet ingest. Prints JSON (`stocky.discovery/2`, see
 `docs/discovery-schema.json`) to stdout, `-o FILE`, or pushes directly to
 Stocky's `/api/stocky/ingest` endpoint via `--push URL`.
 
 Supports bare-metal Linux, Raspberry Pi / ARM64 SBCs, Cloud KVM VPSes,
-Synology DSM NASes, and WSL2 — on WSL2 it automatically queries the underlying
+Synology DSM NASes, macOS (Intel and Apple Silicon via `sw_vers`, `sysctl`,
+`system_profiler`, and `networksetup` — works natively on macOS `/bin/bash` 3.2
+with no `sudo`), and WSL2 — on WSL2 it automatically queries the underlying
 Windows host hardware (total physical RAM & DIMMs, motherboard, physical drives,
 physical NICs, OS, and uptime) via non-elevated PowerShell CIM interop, falling
 back cleanly to WSL2 guest telemetry when interop is unavailable or
@@ -53,9 +55,9 @@ tools/stocky-fleet-pull.sh -c ~/.config/stocky/hosts.conf \
 
 ## test-collect.sh
 
-Runs the collector against 9 fake machine profiles (Pi 5 with NVMe, x86 desktop,
-KVM cloud VPS, Synology DSM NAS, WSL2 guest, WSL2 Windows host via interop, NVIDIA GPU workstation, SMART
-warning host, and hostile strings) and validates output against
+Runs the collector against 10 fake machine profiles (Pi 5 with NVMe, x86 desktop,
+KVM cloud VPS, Synology DSM NAS, WSL2 guest, WSL2 Windows host via interop,
+macOS MacBook, NVIDIA GPU workstation, SMART warning host, and hostile strings) and validates output against
 `docs/discovery-schema.json`. Part of `npm run test:api`.
 `tools/test-collect.sh --write-fixtures` regenerates the committed fixtures in
 `tools/fixtures/`.
