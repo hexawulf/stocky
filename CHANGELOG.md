@@ -22,6 +22,8 @@ All notable changes to Stocky. The format follows
 - **E2E:** `e2e/demo.spec.mjs` (zero `/api` requests, read-only, deep links, leaving the demo,
   byte-identical localStorage, signed-in redirect, 390 px) and `/demo` coverage in
   `e2e/csp-a11y.spec.mjs` (production CSP with zero violations, axe in light and dark mode).
+- **Docs:** "Try the demo" sections in README.md and docs/dockerhub.md, with a demo screenshot
+  (`docs/screenshots/demo.png`).
 
 ### Changed
 

@@ -23,6 +23,20 @@ It runs as **one Docker container**: [PocketBase](https://pocketbase.io)
 | **Host Hardware Anatomy Inspector** | **Global `⌘K` Command Palette & Serial Search** |
 | ![Stocky 1.2 Host Hardware Anatomy Inspector](docs/screenshots/host-inspector.png) | ![Stocky 1.2 Global Cmd+K Command Palette & Serial Search](docs/screenshots/command-palette.png) |
 
+## Try the demo
+
+Open **`/demo`** on any Stocky 1.4 or later (or click **Try the demo** on the sign-in landing page).
+It is the real app on invented sample data: five `demo-node` hosts, about 30 parts and 90 days of
+movements. No account is needed and nothing is saved:
+
+- It runs in your browser only. The demo sends no request to the Stocky API and needs no server
+  setting, so it is on in every install.
+- It is read-only. Saving anything shows "Demo is read-only. Sign in to manage your own inventory."
+- It does not touch your session. A signed-in user who opens `/demo` gets the real app;
+  **Exit demo** and **Sign in** in the banner leave the demo.
+
+![Stocky demo: Fleet view on sample data](docs/screenshots/demo.png)
+
 ## What's new in v1.3.0
 
 - **Security audit release:** a full 10-layer security audit is published in-repo (`docs/security/SECURITY_AUDIT_2026-11-30.md`) with 23 findings fixed: rate limits on sign-in and password reset, scoped and expiring ingest tokens, server-managed host telemetry, a repaired image build with pinned PocketBase digests, and supply-chain hardening (attested, HIGH-gated releases; see below).
