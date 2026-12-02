@@ -1,7 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { APP_VERSION, LINKS, RELEASE_DATE, STACK, diagnosticsLine } from './about.js'
+import {
+  APP_VERSION,
+  LINKS,
+  RELEASE_DATE,
+  STACK,
+  WHATS_NEW,
+  WHATS_NEW_FOR,
+  diagnosticsLine,
+} from './about.js'
 
 // Vitest runs from the project root (happy-dom's import.meta.url isn't a file URL)
 const root = (f) => resolve(process.cwd(), f)
@@ -17,6 +25,20 @@ describe('About facts (spec §4)', () => {
     const dockerfile = readFileSync(root('Dockerfile'), 'utf8')
     const pinned = dockerfile.match(/ARG PB_VERSION=([\d.]+)/)[1]
     expect(STACK.find(([k]) => k === 'Backend')[1]).toContain(`PocketBase ${pinned}`)
+  })
+
+  it('the stack names the collector version that tools/stocky-collect.sh reports', () => {
+    const collector = readFileSync(root('tools/stocky-collect.sh'), 'utf8')
+    const version = collector.match(/^VERSION=([\d.]+)$/m)[1]
+    expect(STACK.find(([k]) => k === 'Discovery')[1]).toContain(`stocky-collect.sh v${version}`)
+  })
+
+  it('"What\'s new in <version>" lists the current minor release, not an older one', () => {
+    // bump WHATS_NEW_FOR and WHATS_NEW together with package.json (release checklist)
+    const [major, minor] = pkg.version.split('.')
+    expect(WHATS_NEW_FOR).toBe(`${major}.${minor}`)
+    expect(WHATS_NEW.length).toBeGreaterThanOrEqual(3)
+    expect(WHATS_NEW.length).toBeLessThanOrEqual(6)
   })
 
   it('links are https and point at the public repo and image', () => {

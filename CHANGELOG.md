@@ -5,6 +5,15 @@ All notable changes to Stocky. The format follows
 [Semantic Versioning](https://semver.org/). Docker images are published as
 `0xwulf/stocky:<version>`, `:<major>.<minor>` and `:latest`.
 
+## [Unreleased]
+
+### Fixed
+
+- **About dialog:** "What's new in 1.3.x" listed the 1.2 features; it now lists the 1.3 release
+  (security audit, attested releases, collector 2.2, CSP/axe CI), the stack line names collector
+  v2.2.0 instead of v2.0, and the release month is current. A unit test ties the list to the
+  `package.json` minor version and the collector line to `tools/stocky-collect.sh`.
+
 ## [1.3.2] - 2026-12-01
 
 ### Added

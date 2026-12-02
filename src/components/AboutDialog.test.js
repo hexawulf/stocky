@@ -23,7 +23,7 @@ vi.mock('@/lib/api.js', () => ({ getAbout: vi.fn() }))
 vi.mock('@/lib/pb.js', () => ({ pb: { realtime: { isConnected: true } } }))
 
 import { getAbout } from '@/lib/api.js'
-import { APP_VERSION } from '@/lib/about.js'
+import { APP_VERSION, RELEASE_DATE } from '@/lib/about.js'
 import { useAbout } from '@/composables/useAbout.js'
 import AppShell from '@/layouts/AppShell.vue'
 
@@ -131,7 +131,7 @@ describe('About dialog (spec §4)', () => {
     await openAbout(w)
     const d = dialog()
     expect(d.querySelector('[data-test="about-version"]').textContent.trim()).toBe(
-      `Version ${APP_VERSION} · November 2026`,
+      `Version ${APP_VERSION} · ${RELEASE_DATE}`,
     )
     expect(d.textContent).toContain('PocketBase 0.40.6 (Go, SQLite)')
     expect(d.textContent).toContain('plain composables (no Pinia)')

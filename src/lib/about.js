@@ -3,7 +3,7 @@
 /* global __APP_VERSION__ */
 
 export const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev'
-export const RELEASE_DATE = 'November 2026'
+export const RELEASE_DATE = 'December 2026'
 
 export const TAGLINE = "Know what's in your machines, and what's in stock."
 
@@ -15,16 +15,18 @@ export const STACK = [
   ['State', 'plain composables (no Pinia)'],
   ['Styling', 'hand-written CSS with theme tokens (light/dark)'],
   ['Testing', 'Vitest, @vue/test-utils, happy-dom, API suites, Playwright E2E'],
-  ['Discovery', 'stocky-collect.sh v2.0 (Bash, read-only, push/pull)'],
+  ['Discovery', 'stocky-collect.sh v2.2.0 (Bash, read-only, push/pull)'],
   ['Packaging', 'multi-arch Docker image (amd64/arm64), Alpine, non-root'],
 ]
 
+// The release that "What's new in <version>" describes: bump it and the list
+// with package.json (src/lib/about.test.js fails otherwise).
+export const WHATS_NEW_FOR = '1.3'
 export const WHATS_NEW = [
-  'Public Landing Page (/welcome) for signed-out visitors with lazy-loaded WebP screenshots, Docker quick-start, and same-origin OG metadata',
-  'WCAG AA contrast tokens across light/dark themes, restored secondary button outlines, crisp icon glyphs, 1-row Fleet KPI strip, and overflow-free mobile Settings',
-  'Visual Fleet Rack & Chassis Cards, Interactive Topology SVG, Host Hardware Anatomy Inspector, and Spec Comparison Matrix (/fleet)',
-  'Universal collector v2.0 (bare-metal, Raspberry Pi, KVM/Cloud VPS, Synology NAS, WSL2, GPU & SMART) + SHA-256 ingest tokens & Drift Inbox',
-  'Global ⌘K / Ctrl+K Command Palette (search across hosts, drive serials, GPUs, MACs, and parts), privacy-redacted exports, and Light/Dark theme toggle',
+  'Published security audit with all Critical/High findings fixed: sign-in and password-reset rate limits, scoped and expiring ingest tokens, server-managed host telemetry',
+  'Attested releases: multi-arch image with SBOM, SHA256SUMS and a GitHub artifact attestation, gated on fixable CRITICAL and HIGH Trivy findings',
+  'Collector 2.2: native macOS hosts (Intel and Apple Silicon) and the real Windows hardware behind WSL2',
+  'CSP-validated end-to-end tests and axe WCAG 2.1 AA checks in CI; Vue 3.5 stable',
 ]
 
 export const CONTACT = {
