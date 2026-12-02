@@ -12,6 +12,12 @@ vi.mock('@/stores/auth.js', () => ({
   useAuth: () => authState,
 }))
 
+const hardNavigate = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/demo-mode.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  hardNavigate,
+}))
+
 import { createStockyRouter } from './index.js'
 
 describe('Stocky router auth & landing guards', () => {
@@ -72,5 +78,32 @@ describe('Stocky router auth & landing guards', () => {
 
     await router.push('/login')
     expect(router.currentRoute.value.name).toBe('home')
+  })
+})
+
+describe('/demo from the real app', () => {
+  beforeEach(() => {
+    authState.isSignedIn = ref(false)
+    authState.restore.mockReset().mockResolvedValue(false)
+    hardNavigate.mockReset()
+  })
+
+  it('a signed-out visitor gets a full page load of /demo (the demo boots separately)', async () => {
+    const router = createStockyRouter(createMemoryHistory())
+    await router.push('/welcome')
+    await router.isReady()
+    await router.push('/demo/parts')
+    expect(hardNavigate).toHaveBeenCalledWith('/demo/parts')
+    expect(router.currentRoute.value.name).toBe('welcome')
+  })
+
+  it('a signed-in user who opens /demo is sent to the real app', async () => {
+    authState.isSignedIn.value = true
+    authState.restore.mockResolvedValue(true)
+    const router = createStockyRouter(createMemoryHistory())
+    await router.push('/demo')
+    await router.isReady()
+    expect(router.currentRoute.value.name).toBe('home')
+    expect(hardNavigate).not.toHaveBeenCalled()
   })
 })

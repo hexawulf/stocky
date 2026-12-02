@@ -5,6 +5,30 @@ All notable changes to Stocky. The format follows
 [Semantic Versioning](https://semver.org/). Docker images are published as
 `0xwulf/stocky:<version>`, `:<major>.<minor>` and `:latest`.
 
+## [Unreleased]
+
+### Added
+
+- **Try Stocky without an account (`/demo`):** a no-login demo of the real UI (Fleet, Stock, Parts,
+  Part detail, Host detail, History, Drift Inbox, Settings) on synthetic sample data: 5 hosts
+  (`demo-node-01…05`), 32 parts, about 60 movements over 90 days, `DEMO-…` serials. It runs entirely
+  in the browser: an in-memory backend answers the PocketBase SDK calls the app makes, so the demo
+  sends **no `/api` request**, needs no server change, never touches your saved session
+  (`pocketbase_auth`) or any other stored setting, and refuses every write with one message
+  ("Demo is read-only. Sign in to manage your own inventory."). A banner on every demo page offers
+  **Sign in** and **Exit demo**; leaving the demo is a full page load, and a signed-in user who opens
+  `/demo` gets the real app. The demo code is a separate lazy chunk (about 23 kB, 8 kB gzip), not
+  loaded by signed-in users. `/welcome` has a **Try the demo** button.
+- **E2E:** `e2e/demo.spec.mjs` (zero `/api` requests, read-only, deep links, leaving the demo,
+  byte-identical localStorage, signed-in redirect, 390 px) and `/demo` coverage in
+  `e2e/csp-a11y.spec.mjs` (production CSP with zero violations, axe in light and dark mode).
+
+### Changed
+
+- `src/lib/pb.js` exports `pb` as a live binding (the demo swaps in its backend before the app
+  mounts); `main.js` creates the router itself, `src/router/index.js` exports `appChildRoutes()`
+  and no longer creates a router on import. `showToast` ignores empty messages and can deduplicate.
+
 ## [1.3.2] - 2026-12-01
 
 ### Added

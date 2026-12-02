@@ -125,6 +125,8 @@ async function copySnippet() {
           <RouterLink :to="{ name: 'login' }" class="btn btn-primary" data-test="landing-signin">
             Sign in
           </RouterLink>
+          <!-- a real page load: the demo boots separately (src/demo/boot.js) -->
+          <a href="/demo" class="btn btn-secondary" data-test="landing-demo">Try the demo</a>
           <a
             href="https://github.com/hexawulf/stocky"
             target="_blank"
