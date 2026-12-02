@@ -1,6 +1,7 @@
 # Automatic Claude review of pull requests.
 # Based on anthropics/claude-code-action examples/pr-review-comprehensive.yml.
-# Skips drafts and forks (the OAuth secret isn't available to fork PRs).
+# Skips drafts, forks and Dependabot PRs: the OAuth secret isn't available to
+# fork PRs, and Dependabot runs only get Dependabot secrets.
 # A new push to the same PR cancels the review still running for the old head.
 name: Claude Code Review
 
@@ -19,7 +20,8 @@ jobs:
     name: Review
     if: |
       github.event.pull_request.draft == false &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
