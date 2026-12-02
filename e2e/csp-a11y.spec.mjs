@@ -73,36 +73,11 @@ const DEMO_PAGES = [
 // is excluded ONLY when the element axe flagged matches that selector (axe's
 // own generated target varies, e.g. `.active` vs `.router-link-exact-active`
 // on the same link). Any other violating node, of any rule, fails the test.
-// src/ is identical to the branch HEAD, so everything here pre-exists on main.
 const KNOWN_A11Y_VIOLATIONS = {
-  // Landing hero's .eyebrow chip ("PocketBase + Vue 3 · Single multi-arch
-  // Docker container", LandingView.vue): var(--color-accent) text on
-  // var(--color-accent-soft), below the 4.5:1 contrast ratio.
-  '/welcome': ['color-contrast@.eyebrow'],
-  // The active sidebar/nav tab's label span (AppShell.vue `.tab.active`):
-  // var(--color-accent) text on var(--color-accent-soft) — the same
-  // accent-on-accent-soft pattern. Present on every signed-in view.
-  '/': ['color-contrast@nav.nav .tab.active > span:nth-child(2)'],
-  '/parts': ['color-contrast@nav.nav .tab.active > span:nth-child(2)'],
-  '/settings': ['color-contrast@nav.nav .tab.active > span:nth-child(2)'],
-  // The /demo pages (Stocky 1.4) are the first axe run with DATA on screen
-  // (the signed-in checks above use an empty account), so they surface more
-  // pre-existing contrast problems in components that exist on main. Recorded
-  // here, light and dark combined; each one is a known element, not a page.
-  ...Object.fromEntries(
-    DEMO_PAGES.map(([path]) => [
-      `demo:${path}`,
-      [
-        'color-contrast@nav.nav .tab.active > span:nth-child(2)',
-        'color-contrast@.periph-chip', // FleetView GPU / HAT / NIC chips
-        'color-contrast@.tl-badge', // HostDetailView timeline badges
-        'color-contrast@.badge', // History "Undone" badge
-        'color-contrast@.row.undone *', // MovementRow: undone rows are faded
-        'color-contrast@.chip', // PartDetailView category chip
-        'link-in-text-block@a[href*="record?type=stock_in"]', // Stock empty-site link (dark)
-      ],
-    ]),
-  ),
+  // Empty since 1.4: the landing .eyebrow, the active nav tab, the Fleet
+  // GPU/HAT/NIC chips, the host timeline badges, the History badges and faded
+  // undone rows, the part category chip and the Stock in-text link were
+  // fixed after the /demo axe run (the first one with data on screen) found them.
 }
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']

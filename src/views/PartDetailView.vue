@@ -285,7 +285,7 @@ h2 {
   padding: 0.1rem 0.6rem;
   border-radius: 999px;
   background: var(--color-accent-soft);
-  color: var(--color-accent);
+  color: var(--color-accent-strong); /* 4.5:1 on accent-soft */
   font-weight: 600;
   font-size: 0.85rem;
 }

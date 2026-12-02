@@ -29,6 +29,15 @@ All notable changes to Stocky. The format follows
   mounts); `main.js` creates the router itself, `src/router/index.js` exports `appChildRoutes()`
   and no longer creates a router on import. `showToast` ignores empty messages and can deduplicate.
 
+### Fixed
+
+- **Contrast (WCAG 2.1 AA), found by the first axe run with data on screen (the demo):** accent text
+  on the accent-soft surface (active sidebar tab, Fleet GPU/HAT/NIC chips, host timeline badges, part
+  category chip, landing eyebrow) now uses the strong accent (about 6:1 instead of 4.4:1 in light
+  mode); History "Undone" badges use heading text; undone movement rows are greyed with the muted
+  text colour instead of 55 % opacity; the "Record stock in" link inside a sentence on Stock is
+  underlined. The e2e axe allowlist is empty.
+
 ## [1.3.2] - 2026-12-01
 
 ### Added

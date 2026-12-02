@@ -415,7 +415,7 @@ input {
   padding: 0 0.4rem;
   border-radius: 6px;
   background: var(--color-background-mute);
-  color: var(--color-text-muted);
+  color: var(--color-heading); /* muted text on mute fell below 4.5:1 */
   font-size: 0.75rem;
   font-weight: 600;
 }
