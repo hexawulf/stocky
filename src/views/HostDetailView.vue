@@ -783,7 +783,7 @@ h2 {
 .tl-clean,
 .tl-applied {
   background: var(--color-accent-soft);
-  color: var(--color-accent);
+  color: var(--color-accent-strong); /* 4.5:1 on accent-soft */
 }
 
 .tl-drift_pending {

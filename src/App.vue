@@ -3,6 +3,7 @@ import { watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuth } from '@/stores/auth.js'
 import { useInventory } from '@/stores/inventory.js'
+import { isDemoMode } from '@/lib/demo-mode.js'
 import ToastHost from '@/components/ToastHost.vue'
 
 const router = useRouter()
@@ -12,9 +13,11 @@ const inventory = useInventory()
 
 // Live data runs while signed in. Signing out (or a 401 that ends the
 // session) stops it and sends the user to Login (spec §4 global states).
+// The no-login demo has no session: src/demo/boot.js starts its inventory.
 watch(
   isSignedIn,
   (signedIn) => {
+    if (isDemoMode()) return
     if (signedIn) {
       inventory.start()
     } else {

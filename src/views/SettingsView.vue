@@ -12,8 +12,10 @@ import { showToast } from '@/stores/toast.js'
 import { useAbout } from '@/composables/useAbout.js'
 import { useTheme } from '@/composables/useTheme.js'
 import { getFleetName, getStaleHours, setFleetName, setStaleHours } from '@/lib/prefs.js'
+import { isDemoMode, leaveDemo } from '@/lib/demo-mode.js'
 
 const { user, logout } = useAuth()
+const demo = isDemoMode() // one page load is either the demo or the real app
 const { records, canWrite } = useInventory()
 const { mode: themeMode, setThemeMode } = useTheme()
 
@@ -95,8 +97,21 @@ const { open: openAbout } = useAbout()
     <h1>Settings</h1>
 
     <h2>Account</h2>
-    <p class="email">{{ user?.email }}</p>
-    <button type="button" class="btn btn-secondary" @click="logout">Log out</button>
+    <template v-if="demo">
+      <p class="email">Demo account (sample data)</p>
+      <button
+        type="button"
+        class="btn btn-secondary"
+        data-test="settings-exit-demo"
+        @click="leaveDemo('/welcome')"
+      >
+        Exit demo
+      </button>
+    </template>
+    <template v-else>
+      <p class="email">{{ user?.email }}</p>
+      <button type="button" class="btn btn-secondary" @click="logout">Log out</button>
+    </template>
 
     <h2>Lists</h2>
     <ul class="links">

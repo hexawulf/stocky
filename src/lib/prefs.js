@@ -9,7 +9,15 @@ const STALE_HOURS = 'stocky.staleHours'
 const THEME = 'stocky.theme'
 export const THEMES = ['system', 'light', 'dark']
 
+// The no-login demo swaps in an overlay (src/demo/storage.js) so preferences
+// change for the session only; null goes back to localStorage.
+let override = null
+export function usePrefsStorage(storage) {
+  override = storage ?? null
+}
+
 function storage() {
+  if (override) return override
   try {
     return globalThis.localStorage ?? null
   } catch {

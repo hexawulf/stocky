@@ -125,6 +125,8 @@ async function copySnippet() {
           <RouterLink :to="{ name: 'login' }" class="btn btn-primary" data-test="landing-signin">
             Sign in
           </RouterLink>
+          <!-- a real page load: the demo boots separately (src/demo/boot.js) -->
+          <a href="/demo" class="btn btn-secondary" data-test="landing-demo">Try the demo</a>
           <a
             href="https://github.com/hexawulf/stocky"
             target="_blank"
@@ -333,7 +335,7 @@ main {
   padding: 0.2rem 0.65rem;
   border-radius: 999px;
   background: var(--color-accent-soft);
-  color: var(--color-accent);
+  color: var(--color-accent-strong); /* 4.5:1 on accent-soft */
   font-size: 0.8rem;
   font-weight: 700;
 }

@@ -282,6 +282,11 @@ li:first-child {
   color: var(--color-text-muted);
 }
 
+/* a link inside a sentence needs more than colour (WCAG 1.4.1) */
+.muted a {
+  text-decoration: underline;
+}
+
 .state {
   display: flex;
   flex-direction: column;

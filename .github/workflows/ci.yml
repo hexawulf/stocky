@@ -104,6 +104,7 @@ jobs:
           build-args: |
             VERSION=dev
             REVISION=${{ github.sha }}
+            APK_REFRESH=${{ github.run_id }}
           cache-from: type=gha
 
       - name: Trivy report and gate

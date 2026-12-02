@@ -295,8 +295,9 @@ const tabs = [
   line-height: 1;
 }
 
+/* accent-strong: 4.5:1 on the accent-soft sidebar highlight (axe, /demo) */
 .tab.active {
-  color: var(--color-accent);
+  color: var(--color-accent-strong);
 }
 
 .tab.primary .icon {

@@ -8,7 +8,9 @@ import {
   setLastCurrency,
   setStaleHours,
   setTheme,
+  usePrefsStorage,
 } from './prefs.js'
+import { createOverlayStorage } from '@/demo/storage.js'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -60,5 +62,32 @@ describe('last used currency (spec §4.7, decision #21)', () => {
     expect(getStaleHours()).toBe(48)
     setStaleHours(72)
     expect(getStaleHours()).toBe(72)
+  })
+})
+
+describe('demo storage overlay (usePrefsStorage)', () => {
+  afterEach(() => usePrefsStorage(null))
+
+  it('reads through to localStorage and keeps writes in memory', () => {
+    localStorage.setItem('stocky.theme', 'dark')
+    localStorage.setItem('stocky.fleetName', 'Mine')
+    const overlay = createOverlayStorage(localStorage)
+    usePrefsStorage(overlay)
+    expect(getTheme()).toBe('dark')
+    expect(getFleetName()).toBe('Mine')
+    setTheme('light')
+    setFleetName('Demo')
+    setStaleHours(12)
+    setLastCurrency('EUR')
+    expect(getTheme()).toBe('light')
+    expect(getFleetName()).toBe('Demo')
+    expect(getStaleHours()).toBe(12)
+    expect(getLastCurrency()).toBe('EUR')
+    expect(localStorage.getItem('stocky.theme')).toBe('dark')
+    expect(localStorage.getItem('stocky.fleetName')).toBe('Mine')
+    expect(localStorage.getItem('stocky.staleHours')).toBeNull()
+    expect(localStorage.getItem('stocky.lastCurrency')).toBeNull()
+    usePrefsStorage(null)
+    expect(getTheme()).toBe('dark')
   })
 })

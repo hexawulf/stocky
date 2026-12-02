@@ -5,6 +5,53 @@ All notable changes to Stocky. The format follows
 [Semantic Versioning](https://semver.org/). Docker images are published as
 `0xwulf/stocky:<version>`, `:<major>.<minor>` and `:latest`.
 
+## [1.4.0] - 2026-12-02
+
+### Added
+
+- **Try Stocky without an account (`/demo`):** a no-login demo of the real UI (Fleet, Stock, Parts,
+  Part detail, Host detail, History, Drift Inbox, Settings) on synthetic sample data: 5 hosts
+  (`demo-node-01…05`), 32 parts, about 60 movements over 90 days, `DEMO-…` serials. It runs entirely
+  in the browser: an in-memory backend answers the PocketBase SDK calls the app makes, so the demo
+  sends **no `/api` request**, needs no server change, never touches your saved session
+  (`pocketbase_auth`) or any other stored setting, and refuses every write with one message
+  ("Demo is read-only. Sign in to manage your own inventory."). A banner on every demo page offers
+  **Sign in** and **Exit demo**; leaving the demo is a full page load, and a signed-in user who opens
+  `/demo` gets the real app. The demo code is a separate lazy chunk (about 23 kB, 8 kB gzip), not
+  loaded by signed-in users. `/welcome` has a **Try the demo** button.
+- **E2E:** `e2e/demo.spec.mjs` (zero `/api` requests, read-only, deep links, leaving the demo,
+  byte-identical localStorage, signed-in redirect, 390 px) and `/demo` coverage in
+  `e2e/csp-a11y.spec.mjs` (production CSP with zero violations, axe in light and dark mode).
+- **Docs:** "Try the demo" sections in README.md and docs/dockerhub.md, with a demo screenshot
+  (`docs/screenshots/demo.png`).
+
+### Changed
+
+- `src/lib/pb.js` exports `pb` as a live binding (the demo swaps in its backend before the app
+  mounts); `main.js` creates the router itself, `src/router/index.js` exports `appChildRoutes()`
+  and no longer creates a router on import. `showToast` ignores empty messages and can deduplicate.
+
+### Fixed
+
+- **Contrast (WCAG 2.1 AA), found by the first axe run with data on screen (the demo):** accent text
+  on the accent-soft surface (active sidebar tab, Fleet GPU/HAT/NIC chips, host timeline badges, part
+  category chip, landing eyebrow) now uses the strong accent (about 6:1 instead of 4.4:1 in light
+  mode); History "Undone" badges use heading text; undone movement rows are greyed with the muted
+  text colour instead of 55 % opacity; the "Record stock in" link inside a sentence on Stock is
+  underlined. The e2e axe allowlist is empty.
+- **About dialog:** "What's new in 1.3.x" listed the 1.2 features; it now lists the 1.3 release
+  (security audit, attested releases, collector 2.2, CSP/axe CI), the stack line names collector
+  v2.2.0 instead of v2.0, and the release month is current. A unit test ties the list to the
+  `package.json` minor version and the collector line to `tools/stocky-collect.sh`.
+
+### Security
+
+- **Fresh Alpine packages in every CI image build:** the runtime stage's `apk upgrade` layer depended
+  on nothing that changes, so the GitHub Actions build cache could hand back an older upgrade. 1.3.2
+  shipped busybox 1.37.0-r31 (CVE-2026-140044, HIGH) and OpenSSL 3.5.9 (CVE-2026-107494, HIGH) that
+  way. CI and the release workflow now pass `APK_REFRESH=<run id>`, which re-runs the upgrade, and
+  `scripts/release-workflow.test.mjs` checks that every image build does.
+
 ## [1.3.2] - 2026-12-01
 
 ### Added

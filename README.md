@@ -23,7 +23,30 @@ It runs as **one Docker container**: [PocketBase](https://pocketbase.io)
 | **Host Hardware Anatomy Inspector** | **Global `⌘K` Command Palette & Serial Search** |
 | ![Stocky 1.2 Host Hardware Anatomy Inspector](docs/screenshots/host-inspector.png) | ![Stocky 1.2 Global Cmd+K Command Palette & Serial Search](docs/screenshots/command-palette.png) |
 
-## What's new in v1.3.0
+## Try the demo
+
+Open **`/demo`** on any Stocky 1.4 or later (or click **Try the demo** on the sign-in landing page).
+It is the real app on invented sample data: five `demo-node` hosts, about 30 parts and 90 days of
+movements. No account is needed and nothing is saved:
+
+- It runs in your browser only. The demo sends no request to the Stocky API and needs no server
+  setting, so it is on in every install.
+- It is read-only. Saving anything shows "Demo is read-only. Sign in to manage your own inventory."
+- It does not touch your session. A signed-in user who opens `/demo` gets the real app;
+  **Exit demo** and **Sign in** in the banner leave the demo.
+
+![Stocky demo: Fleet view on sample data](docs/screenshots/demo.png)
+
+## What's new in v1.4.0
+
+- **Try it without an account:** `/demo` is the real app on invented sample data, entirely in the
+  browser (no API request, read-only, your session untouched). See [Try the demo](#try-the-demo).
+- **WCAG 2.1 AA with data on screen:** contrast fixes for the sidebar tab, Fleet chips, timeline and
+  History badges, undone rows and the part category chip; the e2e axe checks (light and dark) now run
+  with no allowlist.
+- **About dialog:** "What's new" matches the running release, and the collector line names v2.2.0.
+
+### Earlier in v1.3.0
 
 - **Security audit release:** a full 10-layer security audit is published in-repo (`docs/security/SECURITY_AUDIT_2026-11-30.md`) with 23 findings fixed: rate limits on sign-in and password reset, scoped and expiring ingest tokens, server-managed host telemetry, a repaired image build with pinned PocketBase digests, and supply-chain hardening (attested, HIGH-gated releases; see below).
 - **Attested releases:** `release.yml` now fails on fixable HIGH Trivy findings, runs the publish job in a `release` environment, attests the pushed image (verify with `gh attestation verify oci://index.docker.io/0xwulf/stocky:1.3.0`), and creates the GitHub release itself with the SBOM and `SHA256SUMS` assets.

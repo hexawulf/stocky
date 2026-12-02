@@ -53,7 +53,11 @@ FROM alpine:${ALPINE_VERSION} AS runtime
 # Alpine point releases lag security fixes; take them at build time. The
 # release's Trivy gate fails on a fixable CRITICAL (0.1.2 shipped musl and
 # zlib HIGHs this way).
-RUN apk upgrade --no-cache
+# CI passes APK_REFRESH=<run id>: a new value invalidates this layer, so the
+# GitHub Actions build cache cannot hand back an older, unpatched upgrade
+# (1.3.2 kept busybox r31 and OpenSSL 3.5.9 that way).
+ARG APK_REFRESH=local
+RUN echo "apk upgrade (refresh: ${APK_REFRESH})" && apk upgrade --no-cache
 ARG PB_VERSION
 ARG VERSION=dev
 ARG REVISION=unknown

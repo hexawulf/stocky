@@ -26,7 +26,23 @@ Source, issues and docs: **[github.com/hexawulf/stocky](https://github.com/hexaw
 | **Host Hardware Anatomy Inspector** | **Global `⌘K` Command Palette & Serial Search** |
 | ![Stocky 1.2 Host Hardware Anatomy Inspector](https://raw.githubusercontent.com/hexawulf/stocky/main/docs/screenshots/host-inspector.png) | ![Stocky 1.2 Global Cmd+K Command Palette & Serial Search](https://raw.githubusercontent.com/hexawulf/stocky/main/docs/screenshots/command-palette.png) |
 
-## What's new in v1.3.0
+## Try the demo
+
+Run the image and open **`http://127.0.0.1:5030/demo`** (Stocky 1.4 or later), or click **Try the
+demo** on the landing page. It is the real app on invented sample data, in your browser only: no
+account, no API request, nothing saved, and your own session is left alone.
+
+![Stocky demo: Fleet view on sample data](https://raw.githubusercontent.com/hexawulf/stocky/main/docs/screenshots/demo.png)
+
+## What's new in v1.4.0
+
+- **Try it without an account:** `/demo` is the real app on invented sample data, entirely in the
+  browser (no API request, read-only, your session untouched).
+- **WCAG 2.1 AA with data on screen:** contrast fixes for the sidebar tab, Fleet chips, timeline and
+  History badges, undone rows and the part category chip.
+- **About dialog:** "What's new" matches the running release, and the collector line names v2.2.0.
+
+### Earlier in v1.3.0
 
 - **Security audit release:** a full 10-layer security audit is published in-repo (`docs/security/SECURITY_AUDIT_2026-11-30.md`) with 23 findings fixed: rate limits on sign-in and password reset, scoped and expiring ingest tokens, server-managed host telemetry, a repaired image build with pinned PocketBase digests, and supply-chain hardening (attested, HIGH-gated releases; see below).
 - **Attested releases:** `release.yml` now fails on fixable HIGH Trivy findings, runs the publish job in a `release` environment, attests the pushed image (verify with `gh attestation verify oci://index.docker.io/0xwulf/stocky:1.3.0`), and creates the GitHub release itself with the SBOM and `SHA256SUMS` assets.
