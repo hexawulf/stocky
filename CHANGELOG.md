@@ -44,6 +44,14 @@ All notable changes to Stocky. The format follows
   v2.2.0 instead of v2.0, and the release month is current. A unit test ties the list to the
   `package.json` minor version and the collector line to `tools/stocky-collect.sh`.
 
+### Security
+
+- **Fresh Alpine packages in every CI image build:** the runtime stage's `apk upgrade` layer depended
+  on nothing that changes, so the GitHub Actions build cache could hand back an older upgrade. 1.3.2
+  shipped busybox 1.37.0-r31 (CVE-2026-140044, HIGH) and OpenSSL 3.5.9 (CVE-2026-107494, HIGH) that
+  way. CI and the release workflow now pass `APK_REFRESH=<run id>`, which re-runs the upgrade, and
+  `scripts/release-workflow.test.mjs` checks that every image build does.
+
 ## [1.3.2] - 2026-12-01
 
 ### Added

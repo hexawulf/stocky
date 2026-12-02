@@ -62,6 +62,13 @@ check(
     (wf.match(/uses: actions\/checkout/g) || []).length,
 )
 
+// 4b. every image build refreshes the apk upgrade layer (no stale cached packages)
+check(
+  'every image build passes APK_REFRESH=${{ github.run_id }}',
+  (wf.match(/APK_REFRESH=\$\{\{ github\.run_id \}\}/g) || []).length ===
+    (wf.match(/uses: docker\/build-push-action/g) || []).length,
+)
+
 // 5. tag == package.json version
 check('tag matches package.json version', /v\$pkg" != "\$TAG"/.test(wf))
 

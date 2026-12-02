@@ -136,6 +136,7 @@ jobs:
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
             REVISION=${{ steps.rev.outputs.sha }}
+            APK_REFRESH=${{ github.run_id }}
           pull: true
           cache-from: type=gha
 
@@ -150,6 +151,7 @@ jobs:
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
             REVISION=${{ steps.rev.outputs.sha }}
+            APK_REFRESH=${{ github.run_id }}
           pull: true
           cache-from: type=gha
 
@@ -239,6 +241,7 @@ jobs:
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
             REVISION=${{ steps.rev.outputs.sha }}
+            APK_REFRESH=${{ github.run_id }}
           sbom: true
           provenance: mode=max
           pull: true
