@@ -8,8 +8,14 @@ vi.mock('@/stores/auth.js', () => ({
   useAuth: () => ({ user: ref({ email: 'me@test.local' }), logout: vi.fn() }),
 }))
 vi.mock('@/lib/api.js', () => ({ recalculatePart: vi.fn() }))
+const leaveDemoSpy = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/demo-mode.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  leaveDemo: leaveDemoSpy,
+}))
 
 import { recalculatePart } from '@/lib/api.js'
+import { setDemoMode } from '@/lib/demo-mode.js'
 import SettingsView from './SettingsView.vue'
 import { useAbout } from '@/composables/useAbout.js'
 import { makeInventory, mountAt } from './testing.js'
@@ -126,6 +132,23 @@ describe('Settings: About Stocky (spec §4)', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
     await w.get('[data-test="theme-system"]').trigger('click')
     expect(document.documentElement.getAttribute('data-theme')).toBeNull()
+    w.unmount()
+  })
+})
+
+describe('Settings in the /demo workspace', () => {
+  afterEach(() => setDemoMode(false))
+
+  it('shows a demo account and "Exit demo" instead of an e-mail and "Log out"', async () => {
+    setDemoMode(true)
+    const { wrapper: w } = await mountAt(SettingsView, '/settings', { routeName: 'settings' })
+    expect(w.text()).toContain('Demo account (sample data)')
+    expect(w.text()).not.toContain('me@test.local')
+    expect(w.findAll('button').some((b) => b.text() === 'Log out')).toBe(false)
+    const exit = w.get('[data-test="settings-exit-demo"]')
+    expect(exit.text()).toBe('Exit demo')
+    await exit.trigger('click')
+    expect(leaveDemoSpy).toHaveBeenCalledWith('/welcome')
     w.unmount()
   })
 })

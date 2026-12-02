@@ -13,6 +13,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import PocketBase from 'pocketbase'
 import AxeBuilder from '@axe-core/playwright'
+import { DEMO_SAMPLE } from '../src/demo/fixtures.js'
 
 const BASE_URL = process.env.STOCKY_BASE_URL || 'http://127.0.0.1:8097'
 const CSP_URL = process.env.STOCKY_CSP_URL || ''
@@ -54,6 +55,18 @@ async function seedUser() {
   return email
 }
 
+// The no-login demo (/demo, Stocky 1.4): the main demo pages, by path.
+const DEMO_PAGES = [
+  ['/demo', '[data-test="fleet-view"]'],
+  ['/demo/stock', 'main h1'],
+  ['/demo/parts', 'main h1'],
+  [`/demo/parts/${DEMO_SAMPLE.partId}`, 'main h1'],
+  [`/demo/fleet/${DEMO_SAMPLE.hostId}`, 'main h1'],
+  ['/demo/history', '.day'],
+  ['/demo/fleet/drift', 'main h1'],
+  ['/demo/settings', 'main h1'],
+]
+
 // Documented axe exclusion list: violations that ALREADY exist on main and are
 // merely recorded here, not fixed by this suite. Entries are `${ruleId}@${css}`
 // where `css` selects the KNOWN violating element in the page; a reported node
@@ -72,9 +85,71 @@ const KNOWN_A11Y_VIOLATIONS = {
   '/': ['color-contrast@nav.nav .tab.active > span:nth-child(2)'],
   '/parts': ['color-contrast@nav.nav .tab.active > span:nth-child(2)'],
   '/settings': ['color-contrast@nav.nav .tab.active > span:nth-child(2)'],
+  // The /demo pages (Stocky 1.4) are the first axe run with DATA on screen
+  // (the signed-in checks above use an empty account), so they surface more
+  // pre-existing contrast problems in components that exist on main. Recorded
+  // here, light and dark combined; each one is a known element, not a page.
+  ...Object.fromEntries(
+    DEMO_PAGES.map(([path]) => [
+      `demo:${path}`,
+      [
+        'color-contrast@nav.nav .tab.active > span:nth-child(2)',
+        'color-contrast@.periph-chip', // FleetView GPU / HAT / NIC chips
+        'color-contrast@.tl-badge', // HostDetailView timeline badges
+        'color-contrast@.badge', // History "Undone" badge
+        'color-contrast@.row.undone *', // MovementRow: undone rows are faded
+        'color-contrast@.chip', // PartDetailView category chip
+        'link-in-text-block@a[href*="record?type=stock_in"]', // Stock empty-site link (dark)
+      ],
+    ]),
+  ),
 }
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
+
+// Run axe on the settled page; -> violations that are not in
+// KNOWN_A11Y_VIOLATIONS[name] (matched against the flagged element).
+async function novelAxeViolations(page, name) {
+  // transitions/animations off so axe measures a settled page
+  await page.addStyleTag({
+    content: '* { transition: none !important; animation: none !important; }',
+  })
+  const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze()
+  const allow = KNOWN_A11Y_VIOLATIONS[name] || []
+  const novel = []
+  for (const v of results.violations) {
+    const knownSelectors = allow
+      .filter((entry) => entry.startsWith(`${v.id}@`))
+      .map((entry) => entry.slice(v.id.length + 1))
+    for (const node of v.nodes) {
+      const target = node.target.join(' ')
+      const known = knownSelectors.length
+        ? await page.evaluate(
+            ({ sel, selectors }) => {
+              try {
+                const el = document.querySelector(sel)
+                return !!el && selectors.some((s) => el.matches(s))
+              } catch {
+                return false
+              }
+            },
+            { sel: target, selectors: knownSelectors },
+          )
+        : false
+      if (!known) novel.push(`${v.id} (${v.impact}) on ${target}: ${v.help}`)
+    }
+  }
+  return novel
+}
+
+async function analyzeAxe(page, name) {
+  const novel = await novelAxeViolations(page, name)
+  const allow = KNOWN_A11Y_VIOLATIONS[name] || []
+  expect(
+    novel.length,
+    `axe violations on ${name}: ${novel.join('; ')} (allowlisted: ${JSON.stringify(allow)})`,
+  ).toBe(0)
+}
 
 test.describe('Stocky CSP & accessibility suite (behind the production CSP)', () => {
   test.use({ baseURL: CSP_URL })
@@ -209,41 +284,7 @@ test.describe('Stocky CSP & accessibility suite (behind the production CSP)', ()
     test.setTimeout(180_000)
     await page.emulateMedia({ reducedMotion: 'reduce' })
 
-    const analyze = async (name) => {
-      // transitions/animations off so axe measures a settled page
-      await page.addStyleTag({
-        content: '* { transition: none !important; animation: none !important; }',
-      })
-      const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze()
-      const allow = KNOWN_A11Y_VIOLATIONS[name] || []
-      const novel = []
-      for (const v of results.violations) {
-        const knownSelectors = allow
-          .filter((entry) => entry.startsWith(`${v.id}@`))
-          .map((entry) => entry.slice(v.id.length + 1))
-        for (const node of v.nodes) {
-          const target = node.target.join(' ')
-          const known = knownSelectors.length
-            ? await page.evaluate(
-                ({ sel, selectors }) => {
-                  try {
-                    const el = document.querySelector(sel)
-                    return !!el && selectors.some((s) => el.matches(s))
-                  } catch {
-                    return false
-                  }
-                },
-                { sel: target, selectors: knownSelectors },
-              )
-            : false
-          if (!known) novel.push(`${v.id} (${v.impact}) on ${target}: ${v.help}`)
-        }
-      }
-      expect(
-        novel.length,
-        `axe violations on ${name}: ${novel.join('; ')} (allowlisted: ${JSON.stringify(allow)})`,
-      ).toBe(0)
-    }
+    const analyze = (name) => analyzeAxe(page, name)
 
     // Signed out: landing and sign-in
     await page.goto('/welcome')
@@ -298,4 +339,74 @@ test.describe('Stocky CSP & accessibility suite (behind the production CSP)', ()
       expect(overflow, `${view.path} overflows at 390px`).toBeLessThanOrEqual(0)
     }
   })
+
+  test('the no-login /demo under the production CSP: zero violations, zero /api', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000)
+    const runStart = Date.now()
+    const api = []
+    page.on('request', (req) => {
+      const u = new URL(req.url())
+      if (u.pathname === '/api' || u.pathname.startsWith('/api/')) api.push(req.url())
+    })
+    await page.addInitScript(() => {
+      try {
+        window.__cspViolations = JSON.parse(sessionStorage.getItem('__cspViolations') || '[]')
+      } catch {
+        window.__cspViolations = []
+      }
+      document.addEventListener('securitypolicyviolation', (e) => {
+        window.__cspViolations.push({ directive: e.effectiveDirective, uri: e.blockedURI })
+        sessionStorage.setItem('__cspViolations', JSON.stringify(window.__cspViolations))
+      })
+    })
+
+    // in through the landing CTA, then every main demo page by full load
+    await page.goto('/welcome')
+    await page.locator('[data-test="landing-demo"]').click()
+    await expect(page.locator('[data-test="demo-banner"]')).toBeVisible()
+    for (const [path, ready] of DEMO_PAGES) {
+      await page.goto(path)
+      await expect(page.locator('[data-test="demo-banner"]')).toBeVisible()
+      await expect(page.locator(ready).first()).toBeVisible()
+    }
+    // in-app navigation, the command palette, the About dialog and a refused write
+    await page.locator('nav[aria-label="Main"]').getByRole('link', { name: 'Parts' }).click()
+    await page.locator('[data-test="top-cmd"]').click()
+    await expect(page.locator('[data-test="cmd-dialog"]')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.locator('[data-test="top-about"]').click()
+    await expect(page.locator('[data-test="about-version"]')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.goto('/demo/parts/new')
+    await page.locator('#pf-name').fill('CSP demo write')
+    await page.locator('#pf-category').selectOption({ index: 1 })
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.locator('.toast', { hasText: 'Demo is read-only.' })).toHaveCount(1)
+
+    const violations = await page.evaluate(() => window.__cspViolations)
+    expect(violations, `CSP violations in the demo: ${JSON.stringify(violations)}`).toEqual([])
+    expect(reportsSince(runStart)).toEqual([])
+    expect(api, 'the demo must not call /api').toEqual([])
+  })
+
+  for (const theme of ['light', 'dark']) {
+    test(`axe: wcag2a/2aa/21a/21aa on the main /demo pages (${theme})`, async ({ page }) => {
+      test.setTimeout(180_000)
+      await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme })
+      // every page first, then one assertion, so a run lists all findings
+      const findings = []
+      for (const [path, ready] of DEMO_PAGES) {
+        await page.goto(path)
+        await expect(page.locator('[data-test="demo-banner"]')).toBeVisible()
+        await expect(page.locator(ready).first()).toBeVisible()
+        for (const f of await novelAxeViolations(page, `demo:${path}`)) findings.push(`${path}: ${f}`)
+      }
+      await page.goto('/welcome')
+      await expect(page.locator('[data-test="landing-demo"]')).toBeVisible()
+      for (const f of await novelAxeViolations(page, '/welcome')) findings.push(`/welcome: ${f}`)
+      expect(findings, `axe on /demo (${theme}):\n${findings.join('\n')}`).toEqual([])
+    })
+  }
 })
