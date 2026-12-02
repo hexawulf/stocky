@@ -5,7 +5,7 @@ All notable changes to Stocky. The format follows
 [Semantic Versioning](https://semver.org/). Docker images are published as
 `0xwulf/stocky:<version>`, `:<major>.<minor>` and `:latest`.
 
-## [Unreleased]
+## [1.4.0] - 2026-12-02
 
 ### Added
 

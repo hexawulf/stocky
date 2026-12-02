@@ -21,12 +21,12 @@ export const STACK = [
 
 // The release that "What's new in <version>" describes: bump it and the list
 // with package.json (src/lib/about.test.js fails otherwise).
-export const WHATS_NEW_FOR = '1.3'
+export const WHATS_NEW_FOR = '1.4'
 export const WHATS_NEW = [
-  'Published security audit with all Critical/High findings fixed: sign-in and password-reset rate limits, scoped and expiring ingest tokens, server-managed host telemetry',
-  'Attested releases: multi-arch image with SBOM, SHA256SUMS and a GitHub artifact attestation, gated on fixable CRITICAL and HIGH Trivy findings',
-  'Collector 2.2: native macOS hosts (Intel and Apple Silicon) and the real Windows hardware behind WSL2',
-  'CSP-validated end-to-end tests and axe WCAG 2.1 AA checks in CI; Vue 3.5 stable',
+  'Try Stocky without an account: /demo is the real app on invented sample data, entirely in your browser (no API request, read-only, your session untouched)',
+  'WCAG 2.1 AA contrast with data on screen: sidebar tab, Fleet chips, timeline and History badges, undone rows and part category chip, in light and dark mode',
+  'Published security audit (1.3): sign-in rate limits, scoped and expiring ingest tokens, server-managed host telemetry',
+  'Attested multi-arch releases with SBOM and SHA256SUMS; collector 2.2 for macOS and Windows-via-WSL2 hosts',
 ]
 
 export const CONTACT = {
