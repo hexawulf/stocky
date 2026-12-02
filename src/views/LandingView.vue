@@ -335,7 +335,7 @@ main {
   padding: 0.2rem 0.65rem;
   border-radius: 999px;
   background: var(--color-accent-soft);
-  color: var(--color-accent);
+  color: var(--color-accent-strong); /* 4.5:1 on accent-soft */
   font-size: 0.8rem;
   font-weight: 700;
 }

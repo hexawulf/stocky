@@ -839,7 +839,7 @@ h1 {
   font-size: 0.74rem;
   font-weight: 600;
   background: var(--color-accent-soft);
-  color: var(--color-accent);
+  color: var(--color-accent-strong); /* 4.5:1 on accent-soft */
   max-width: 100%;
 }
 

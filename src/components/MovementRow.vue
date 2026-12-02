@@ -84,8 +84,16 @@ const note = computed(() => {
   border-top: 1px solid var(--color-border);
 }
 
-.row.undone {
+/* greyed (spec §4.8) without fading text below 4.5:1: muted colour for the
+   text, reduced opacity only for the icon */
+.row.undone > :first-child {
   opacity: 0.55;
+}
+
+.row.undone .type,
+.row.undone .part,
+.row.undone .qty {
+  color: var(--color-text-muted);
 }
 
 .body {
@@ -117,7 +125,7 @@ const note = computed(() => {
   padding: 0 0.4rem;
   border-radius: 6px;
   background: var(--color-background-mute);
-  color: var(--color-text-muted);
+  color: var(--color-heading); /* muted text on mute fell below 4.5:1 */
   font-size: 0.75rem;
   font-weight: 600;
 }
