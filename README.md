@@ -122,6 +122,24 @@ Read-only, plain POSIX Bash, no extra packages required. See
 [tools/README.md](tools/README.md) and the schema in
 [docs/discovery-schema.json](docs/discovery-schema.json).
 
+## Companion: stocky-cli
+
+Stocky tracks the fleet; **[stocky-cli](https://github.com/hexawulf/stocky-cli)** turns one machine
+into a privacy-safe spec card. It is a single static binary for Linux, macOS and Windows that renders
+a PNG card on your machine, or shares it at an unlisted link on
+[linux-machine.com](https://linux-machine.com) after you confirm. It never collects IPs, MACs or
+serials, and shows the hostname only if you ask.
+
+It also reads Stocky's discovery snapshots, with serials, MACs, `machineIdHash` and the hostname
+removed:
+
+```sh
+tools/stocky-collect.sh -o host.json
+stocky --from-json host.json -o host.png
+```
+
+No Stocky server is needed to use it.
+
 ## Develop
 
 Node `^22.18` or `>=24.12`, and the PocketBase binary (pinned version in the
