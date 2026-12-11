@@ -37,6 +37,6 @@ jobs:
         id: claude
         # pinned to the v1 tag's commit (audit CICD-003: floating tags in a
         # write-capable job can silently change who may trigger the action)
-        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1
+        uses: anthropics/claude-code-action@79726e053e92242dd7646f03bbe761ca2a2a6aa6 # v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
