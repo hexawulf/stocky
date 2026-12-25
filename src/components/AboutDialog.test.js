@@ -133,7 +133,7 @@ describe('About dialog (spec §4)', () => {
     expect(d.querySelector('[data-test="about-version"]').textContent.trim()).toBe(
       `Version ${APP_VERSION} · ${RELEASE_DATE}`,
     )
-    expect(d.textContent).toContain('PocketBase 0.40.6 (Go, SQLite)')
+    expect(d.textContent).toContain('PocketBase 0.43.3 (Go, SQLite)')
     expect(d.textContent).toContain('plain composables (no Pinia)')
     expect(d.textContent).toContain('Erling Wulf Weinreich (0xWulf)')
     const mail = d.querySelector('[data-test="about-mail"]')

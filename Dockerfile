@@ -10,7 +10,7 @@
 ARG NODE_VERSION=24.21
 ARG ALPINE_VERSION=3.24
 # keep in step with spec §12 #19 and scripts/test-api.sh
-ARG PB_VERSION=0.40.6
+ARG PB_VERSION=0.43.3
 
 # --- web: build dist/ ----------------------------------------------------------
 FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-alpine${ALPINE_VERSION} AS web
@@ -34,12 +34,13 @@ WORKDIR /dl
 # fetched from the same origin as the zip, so it cannot catch a tampered
 # release. The per-arch digests below are pinned out-of-band (security
 # audit CONTAINERS-002); bump them together with PB_VERSION.
+# PocketBase left GitHub after 0.40.6; its release notes name this host.
 RUN set -eu; \
     zip="pocketbase_${PB_VERSION}_linux_${TARGETARCH}.zip"; \
-    base="https://github.com/pocketbase/pocketbase/releases/download/v${PB_VERSION}"; \
+    base="https://ganigeorgiev.com/meta/pocketbase/pocketbase/download/v${PB_VERSION}"; \
     case "$TARGETARCH" in \
-      amd64) pin="0e1f609158ed945f809f8a02ae012aa0427129c66ebb63c1aee76f2c0309373f" ;; \
-      arm64) pin="d22c66ceb67ca92b7d767f36d826e848a276bcfa3c197ead20bf87c42208984f" ;; \
+      amd64) pin="9e34bd66faa6fbb972d17964f980a47947c1f1e8175edaecc9ad02845f07f607" ;; \
+      arm64) pin="003b7f6a7046bd6643df71cb9f467e452b64c0a57294ba84f71966e409a7e366" ;; \
       *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
     esac; \
     wget -q "$base/$zip" "$base/checksums.txt"; \

@@ -13,7 +13,7 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PORT=${STOCKY_E2E_PORT:-8097}
-PB_VERSION=0.40.6
+PB_VERSION=0.43.3
 CACHE="$HOME/.cache/stocky"
 LOG_DIR="$HOME/logs"
 mkdir -p "$LOG_DIR"

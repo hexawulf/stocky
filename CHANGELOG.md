@@ -13,6 +13,20 @@ Maintenance release. No change to the data or the settings.
 
 - Vue 3.5.47 and Vue Router 5.7.0, with newer build and test tools (#18, #19) and CI actions (#21).
 - The image is rebuilt with the current Alpine security updates.
+- PocketBase 0.40.6 → 0.43.3, built with Go 1.27.5. PocketBase no longer publishes on GitHub, so the
+  build downloads it from the author's host; both archives stay pinned by SHA-256.
+
+### Security
+
+- The new PocketBase fixes the known high-severity findings in Go and `golang.org/x/net`, and an
+  issue in its own file handling. The Trivy exception for CVE-2026-78661 is gone.
+
+### Fixed
+
+- PocketBase now rejects `Authorization` values it does not know. The ingest route keeps accepting
+  Stocky's own ingest tokens, which it checks itself.
+- The rate-limit test for signed-in superusers sent a malformed header and ran as a guest. It now
+  signs in for real.
 
 ### Docs
 
