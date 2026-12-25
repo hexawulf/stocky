@@ -5,6 +5,19 @@ All notable changes to Stocky. The format follows
 [Semantic Versioning](https://semver.org/). Docker images are published as
 `0xwulf/stocky:<version>`, `:<major>.<minor>` and `:latest`.
 
+## [1.4.1] - 2026-12-25
+
+Maintenance release. No change to the data or the settings.
+
+### Changed
+
+- Vue 3.5.47 and Vue Router 5.7.0, with newer build and test tools (#18, #19) and CI actions (#21).
+- The image is rebuilt with the current Alpine security updates.
+
+### Docs
+
+- The README links the [stocky-cli](https://github.com/hexawulf/stocky-cli) companion (#20).
+
 ## [1.4.0] - 2026-12-02
 
 ### Added

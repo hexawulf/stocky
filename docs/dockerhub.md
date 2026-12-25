@@ -92,7 +92,7 @@ ingest token and discover your real machines.
 ```yaml
 services:
   stocky:
-    image: 0xwulf/stocky:1.3.0 # or :latest; pin X.Y.Z to update deliberately
+    image: 0xwulf/stocky:1.4.1 # or :latest; pin X.Y.Z to update deliberately
     container_name: stocky
     restart: unless-stopped
     ports:
