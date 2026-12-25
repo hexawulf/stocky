@@ -65,10 +65,10 @@ SU=$(req POST /api/collections/_superusers/auth-with-password '' '{"identity":"s
 check 'superuser sign-in 200 (own bucket)' 200 "$SU"
 TOKEN=$(json "$SU" | jq -r .token)
 for i in $(seq 1 15); do
-  req GET /api/collections/users/records "Authorization: $TOKEN" >/dev/null
+  req GET /api/collections/users/records "$TOKEN" >/dev/null
 done
 check '15 authed superuser requests stay 200 (skipRateLimit)' 200 \
-  "$(req GET /api/collections/users/records "Authorization: $TOKEN")"
+  "$(req GET /api/collections/users/records "$TOKEN")"
 for i in $(seq 1 9); do
   req POST /api/collections/_superusers/auth-with-password '' '{"identity":"su@test.local","password":"SuperPass123"}' >/dev/null
 done

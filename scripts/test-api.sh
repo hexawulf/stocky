@@ -15,7 +15,7 @@
 # Modified:    2026-11-24
 set -euo pipefail
 
-PB_VERSION=0.40.6 # keep in step with spec §12 #19 and the Dockerfile
+PB_VERSION=0.43.3 # keep in step with spec §12 #19 and the Dockerfile
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PORT=${PORT:-8091}
 CACHE="$HOME/.cache/stocky"
@@ -60,8 +60,8 @@ fetch_pocketbase() {
   zip="pocketbase_${PB_VERSION}_linux_${a}.zip"
   dir="$CACHE/$PB_VERSION"
   mkdir -p "$dir"
-  curl -fsSL -o "$dir/$zip" "https://github.com/pocketbase/pocketbase/releases/download/v${PB_VERSION}/$zip"
-  curl -fsSL -o "$dir/checksums.txt" "https://github.com/pocketbase/pocketbase/releases/download/v${PB_VERSION}/checksums.txt"
+  curl -fsSL -o "$dir/$zip" "https://ganigeorgiev.com/meta/pocketbase/pocketbase/download/v${PB_VERSION}/$zip"
+  curl -fsSL -o "$dir/checksums.txt" "https://ganigeorgiev.com/meta/pocketbase/pocketbase/download/v${PB_VERSION}/checksums.txt"
   # stdout is the function's result (the binary path), so the check reports on stderr
   (cd "$dir" && grep " $zip\$" checksums.txt | sha256sum -c - >&2)
   unzip -oq "$dir/$zip" pocketbase -d "$dir"
